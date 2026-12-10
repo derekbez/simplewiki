@@ -1,0 +1,5 @@
+I want to create a simple wiki. File based (markdown). Probably backed by python code.
+Phase 1 will be simple command line add, list, view.  Eg command:  wiki add "flowers and trees". This creates the file in folder, filename cleaned like "flowers-and-trees.md", yaml style frontmatter prepopulated into the file (typical author, create time, update time, tags, summary, etc)
+Phase 2 will be a web server to show the pages. Three panes: left hierarchy. Middle selected page raw markdown. Right selected page rendered markdown. Basic styling.
+Phase 3 will incorporate a simple LLM to apply tags, search and summarise both existing pages on demand or new pages on add.
+Expand to an outline spec.  Keep it simple, use plain English style.  Add a wishlist of other useful things in subsequent phases - simple, practical, pragmatic, appropriate for non developer, learning/teaching environment 
