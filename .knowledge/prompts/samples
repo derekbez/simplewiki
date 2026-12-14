@@ -1,0 +1,18 @@
+
+---
+write a new document in knowledge that describes the tasks the developer will work with to implement **Phase 2**: Web User Interface MVP (Flask-based server).  each task should be small, have one or two acceptance criteria, and be adequately defined in succinct plain english
+
+---
+
+this project will be written in python with flask framework. we should follow clean code prinicples, and where practical clean architecture.  The project is expected to expand over time, so needs to be flexible and extendable, while retaining robust structure.   This is a personal project, running locally, so authenitcation and permissioning is not required.
+
+write a new document that describes the layout of the code architecture.  highlight boundaries and separation of concerns.  the document should be succinct plain english, suitable for a junior developer, while including enough detail for reliable development. 
+
+---
+
+#attachment:specification.md we are starting this project and you will help to coordinate.  write user journeys into a new markdown we can inspect and discuss.  any ambiguities ask me
+
+---
+
+
+
