@@ -26,4 +26,4 @@ SimpleWiki focuses on simplicity and long-term information retention. All conten
 ## Getting Started
 
 *Implementation details and setup instructions will be added as the project progresses.*
-skdhfkjshdfkjsh
+howdy partner
