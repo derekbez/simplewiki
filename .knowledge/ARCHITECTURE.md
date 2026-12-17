@@ -1,58 +1,153 @@
-# 📐 Project Architecture: [Project Name]
+# SimpleWiki Architecture
 
-## 🎯 Philosophy & Goals
+## Purpose
 
-This project is built on the principles of **Clean Code** and **Clean Architecture**. Our primary goals are to create a codebase that is:
-1. **Robust and Testable:** Logic is separated from frameworks, making individual components easy to test without booting the entire application.
-2. **Flexible and Extensible:** Future features or infrastructure changes (e.g., swapping a database) should require minimal changes to the core business logic.
-3. **Maintainable:** The separation of concerns ensures that developers know exactly where to look when modifying a specific piece of functionality.
+This document defines the architectural boundaries for SimpleWiki. It is the
+source of truth for where business rules, use cases, external integrations, and
+user interfaces belong.
 
-Since this is a personal, local project, we do not need to worry about complex authentication or permissioning, allowing us to focus purely on the core functional architecture.
+SimpleWiki is a local, file-based wiki. Markdown files with YAML frontmatter are
+the source of truth; indexes or caches may be derived, but must be rebuildable.
+The application is intended for use on the local machine or a trusted local
+network. Authentication is not currently planned, and the server must not be
+exposed to the public internet.
 
-## 🧱 Architectural Layout (The Layers)
+## Bounded contexts
 
-We will structure the application into distinct layers, following the Onion/Hexagonal Architecture pattern. This dictates that the core business logic (the "Domain") should know nothing about how it's delivered (Flask) or stored (database).
+The current product has one bounded context: **Wiki**. Its shared language
+includes terms such as Page, Slug, Tag, and Section. The CLI and web interface
+are different ways of interacting with this same context; they do not have
+separate copies of its business rules or page model.
 
-The architecture consists of four main layers:
+Search, tags, and sections are capabilities within the Wiki context for now,
+not separate bounded contexts. Create another bounded context only when a
+capability develops its own distinct business language, rules, and lifecycle.
+If that happens, the context must own its model and communicate through
+explicit contracts; other contexts must not reach into its internal modules or
+reuse its internal entities.
 
-### 1. 🌐 Presentation Layer (The Edge/Flask)
-*   **Responsibility:** This is the public interface of the application. It handles HTTP requests, validates input formats, and formats the response. It translates external requests into internal commands.
-*   **Components:** Flask routes (`/api/v1/endpoint`), View functions, and request handling logic.
-*   **Interaction:** It calls the Application Layer's services and never talks directly to the Domain or Infrastructure.
-*   **Key Concept:** It is the "thin" layer—it should contain minimal logic, primarily delegating work.
+Bounded contexts describe business-model boundaries. The layers below describe
+separation of technical responsibilities inside the Wiki context. They are
+related, but they are not interchangeable concepts.
 
-### 2. ⚙️ Application Layer (The Orchestrator)
-*   **Responsibility:** This layer coordinates the business tasks. It orchestrates the flow of data from the Presentation Layer down to the Domain, executes the core rules, and uses the Infrastructure layer to persist or retrieve data.
-*   **Components:** Service classes (e.g., `WikiService`, `PostCreationService`).
-*   **Interaction:** It receives requests from the Presentation Layer, uses the Domain rules, and relies on Repositories (part of Infrastructure) for data access.
-*   **Key Concept:** It defines *what* happens, not *how* it happens.
+## Layers and responsibilities
 
-### 3. 🧠 Domain Layer (The Core/Business Rules)
-*   **Responsibility:** This is the heart of the application. It contains the pure, unchanging business logic (e.g., "A document must have a title," "A user can only edit their own content"). It is completely independent of Flask or the database.
-*   **Components:** Entities (the core data objects, e.g., `WikiPage`), Value Objects, and Domain Services.
-*   **Interaction:** It operates on the data structures provided by the Application Layer. It dictates the rules.
-*   **Key Concept:** This layer is the most stable and the one we want to protect the most.
+### Domain
 
-### 4. 💾 Infrastructure Layer (The Plumbing)
-*   **Responsibility:** This layer handles external concerns—the details of *how* things are done. This includes database interactions, external API calls, logging, caching, and file system access.
-*   **Components:** Repositories (Data Access Objects - DAOs), Database implementations (e.g., SQLAlchemy/SQLite wrappers), and external integration clients.
-*   **Interaction:** The Application Layer talks to abstract interfaces (ports) defined in the Domain; the Infrastructure Layer implements those interfaces (adapters).
-*   **Key Concept:** This layer contains the "messy" parts, but its implementation details are abstracted away from the core logic.
+Owns the core Wiki concepts and rules: entities, value objects, invariants, and
+domain services. It must not depend on Flask, Typer, the filesystem, YAML
+libraries, or other application/infrastructure packages. Keep it framework-
+and I/O-independent.
 
-## 🗺️ Boundary Diagram Summary
+### Application
 
-| Layer | Role | Knows About | Depends On | Example Code |
-| :--- | :--- | :--- | :--- | :--- |
-| **Presentation** (Flask) | Handling HTTP requests. | Application Services. | Application Layer. | `routes.py` |
-| **Application** (Services) | Orchestrating tasks. | Domain Entities & Repository Interfaces. | Domain & Infrastructure. | `services.py` |
-| **Domain** (Entities) | Core business rules. | Nothing external (pure Python). | Self. | `models.py` |
-| **Infrastructure** (Repositories) | Data storage and external details. | Domain Interfaces. | Domain Layer. | `database.py`, `repository.py` |
+Owns use cases and coordinates domain behavior. Examples include creating,
+listing, retrieving, updating, and searching pages. It defines the contracts
+(ports) needed by those use cases and depends on abstractions, not concrete
+adapters. It must not print to a terminal, handle HTTP requests, open files, or
+import Infrastructure or Presentation modules.
 
-## ✨ How to Develop (The Workflow)
+Place a port in the inner policy layer that needs that capability. A
+domain-level contract belongs with the Domain; a use-case-specific persistence
+or integration contract belongs with the Application. Infrastructure must
+never own an interface that inner layers need to import.
 
-1.  **Define the Domain:** Start by defining your core Entities and the rules they must follow (`models.py`). Define abstract *interfaces* (Ports) for what data you need (e.g., `AbstractWikiPageRepository`).
-2.  **Implement Infrastructure:** Write the concrete implementation of the data access (Adapter), usually in `repository.py`, that satisfies the Domain's interfaces.
-3.  **Define the Application:** Write your service logic (`services.py`). This uses the domain entities and the repository interface.
-4.  **Build the Presentation:** Finally, write the Flask routes (`routes.py`) that call your Application Services.
+### Infrastructure
 
-This layered approach ensures that if we decide to switch from SQLite to PostgreSQL, we only modify the **Infrastructure Layer** (the database implementation), and the **Domain** and **Application Layers** remain untouched.
+Implements the outbound ports with concrete technical details, such as
+filesystem access, Markdown/frontmatter serialization, configuration, and
+future external integrations. It may depend on the inner-layer contracts and
+domain types it implements, but not on Presentation. It contains no
+application use-case orchestration or domain policy.
+
+For the MVP, the filesystem adapter reads and writes Markdown files with YAML
+frontmatter. No database is required.
+
+### Presentation
+
+Contains user-facing adapters: the CLI and, in Phase 2, the Flask web UI. Each
+adapter translates user input into Application calls and formats results or
+errors for its channel. Presentation must not access the filesystem or
+Infrastructure directly for feature behavior, and must not duplicate domain
+rules.
+
+### Composition root
+
+A composition root is the startup boundary that constructs concrete
+Infrastructure adapters and injects them into Application use cases, then
+provides those use cases to a Presentation adapter. It is the only permitted
+place to know both the abstractions and their concrete implementations. Keep
+wiring isolated from command handlers, routes, and business logic.
+
+## Dependency rules
+
+Dependencies point inward toward policy:
+
+```text
+Presentation ───────> Application ───────> Domain
+                            ▲                  ▲
+                            │                  │
+Infrastructure ────────────┴──────────────────┘
+
+Composition root ──> Presentation, Application, Infrastructure
+```
+
+In concrete terms:
+
+- Domain imports only the Python standard library and its own modules.
+- Application imports Domain and its own modules; it does not import
+  Infrastructure or Presentation.
+- Infrastructure imports the inner-layer contracts and types it implements;
+  it does not import Presentation or application entry points.
+- Presentation imports Application contracts/use cases; feature handlers do
+  not import Infrastructure or Domain directly.
+- The composition root may import all required layers to construct the object
+  graph. This wiring exception does not permit business logic to leak across
+  boundaries.
+- No layer may import an outer layer, and dependencies must not form cycles.
+
+Use dependency injection at the composition root. Do not let an Application
+service construct its own filesystem repository or inspect environment
+variables to locate the wiki.
+
+## Interaction flow
+
+For a CLI command or web request:
+
+1. Presentation validates and translates the external input.
+2. Presentation calls one Application use case.
+3. Application applies the workflow and delegates domain decisions to Domain.
+4. Application uses its required ports; Infrastructure adapters fulfill those
+   contracts and perform I/O.
+5. Application returns a result; Presentation formats it for the user.
+
+Errors should be explicit and translated at the boundary that can present
+useful information. Do not turn storage or validation failures into
+success-shaped results.
+
+## Architectural workflow
+
+Implement a feature in this order:
+
+1. Define or update the Domain concepts and invariants.
+2. Define the Application use case and the ports it needs, placing each port
+   in the inner layer that owns the requirement.
+3. Implement Infrastructure adapters for those ports.
+4. Implement or update the Presentation adapter.
+5. Wire the concrete adapters and use cases at the composition root.
+6. Test Domain rules independently, Application with fakes for its ports, and
+   Infrastructure against the real filesystem using temporary directories.
+   Add focused Presentation tests for input/output behavior.
+
+## Change and growth rules
+
+- Keep Markdown files authoritative. Any generated index or cache must be
+  disposable and reconstructable from those files.
+- Add a new bounded context only for a genuinely distinct business model, not
+  merely to separate technical layers or CRUD operations.
+- Keep each presentation adapter thin; shared behavior belongs in Application
+  or Domain, according to responsibility.
+- Add infrastructure behind a port so replacing its implementation does not
+  require changes to Domain or use-case policy.
+- Phase 2's local/LAN server is unauthenticated by design. Document that it is
+  for local or trusted-LAN use only and not for public internet exposure.

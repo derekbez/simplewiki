@@ -1,27 +1,41 @@
 # Copilot Instructions for SimpleWiki
 
-This file provides instructions and context to help Copilot and other AI assistants understand the architecture, conventions, and workflow of the SimpleWiki codebase.
+The authoritative architecture and dependency rules are documented in
+[`.knowledge/ARCHITECTURE.md`](../.knowledge/ARCHITECTURE.md). Follow that
+document when adding or changing code.
 
-## 🗺️ High-Level Architecture: Layered Design
+## Architecture
 
-The architecture adheres strictly to the **Onion/Hexagonal Architecture** pattern, separating the core business logic from external concerns like file storage or web delivery. The domain is isolated and contains no external dependencies.
+SimpleWiki currently has one bounded context: Wiki. Its Domain, Application,
+Infrastructure, and Presentation modules are technical layers within that
+context, not separate bounded contexts.
 
-The layers are structured as follows (from innermost to outermost):
+- **Domain** owns page concepts and business invariants. It imports only the
+  standard library and Domain modules.
+- **Application** owns use cases and the ports they require. It may depend on
+  Domain but must not import Infrastructure or Presentation.
+- **Infrastructure** implements Application-owned ports, such as the
+  filesystem repository. It may use Application contracts and Domain types,
+  but must not import Presentation.
+- **Presentation** adapts CLI or web input/output to Application use cases. It
+  must not access the filesystem or duplicate business rules.
+- **Composition root** is the only place that wires concrete Infrastructure
+  adapters to Application use cases. Keep this wiring separate from feature
+  behavior.
 
-1.  **🧠 Domain Layer (Core)**: Contains the pure, unchanging business logic and core data structures (Entities, Value Objects). This layer is framework-agnostic.
-2.  **💾 Infrastructure Layer (Plumbing)**: Handles external concerns such as persistence (File System/Database), API calls, and logging. This layer implements the data access interfaces (Repositories) defined by the Domain.
-3.  **⚙️ Application Layer (Orchestrator)**: Coordinates the business tasks. Services in this layer receive requests, use Domain entities, and delegate data operations to Infrastructure Repositories to execute the required workflow.
-4.  **🌐 Presentation Layer (Edge)**: The public interface (e.g., Flask routes). It receives external requests, translates them into internal Application commands, and formats the final response. It is kept as thin as possible.
+Markdown files with YAML frontmatter are the source of truth. Do not introduce
+a database as the MVP content store. Search, tags, and sections remain
+capabilities of the Wiki context unless they later acquire genuinely distinct
+business models.
 
-**Development Workflow:** Always start by defining the Domain Entities and abstract interfaces (Ports). Then, implement the Infrastructure adapters (Implementations). Finally, build the Application Services that orchestrate the flow.
+## Development workflow
 
-## 📝 Key Conventions & Principles
+Define or update the domain concepts and rules, define the Application use
+case and its required ports, implement adapters, connect the presentation
+flow, then wire dependencies at the composition root. Test Domain rules
+independently, Application with fake ports, Infrastructure with temporary
+filesystems, and presentation behavior at its boundary.
 
-*   **Files as Source of Truth**: SimpleWiki is designed to be file-based. All content is stored in Markdown files utilizing YAML frontmatter. The filesystem is the definitive source of truth; a traditional database is not the core storage mechanism.
-*   **Markdown First**: Content must be structured using Markdown.
-*   **Progressive Complexity**: The project follows a phased roadmap, starting from a simple CLI MVP and growing toward a full web UI and AI assistance. Code should be written with this phased approach in mind.
-*   **Design Principle**: Focus on making components robust and testable through strong separation of concerns.
-
-## 🔨 Build, Test, and Lint Commands
-
-No explicit or documented build, test, or lint CLI commands were found in the primary repository files. Given the current phase of the project (Phase 1: CLI MVP), setup instructions are pending implementation. Developers should refer to the project's roadmap for development goals.
+Phase 0 documents the intended setup and test commands: `uv sync --group dev`
+and `uv run pytest`. Use the phase documents for implementation scope and
+acceptance criteria.

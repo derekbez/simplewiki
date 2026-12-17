@@ -71,7 +71,7 @@ Example:
 ---
 title: Flowers and Trees
 slug: flowers-and-trees
-author: Derek
+author: ""
 created: 2026-12-04T12:00:00Z
 updated: 2026-12-04T12:00:00Z
 tags: []
@@ -84,7 +84,11 @@ status: draft
 
 ## Slug
 
-Every page has a slug derived from the title.
+Every page has a slug derived from the title. Normalize with Unicode NFKD,
+fold to lowercase ASCII, replace each run of punctuation/whitespace/non-ASCII
+characters with one hyphen, and trim hyphens. Reject a title if no ASCII
+letters or digits remain. Slugs must be unique; collisions are errors and are
+never resolved by automatic suffixing.
 
 Example:
 
@@ -100,13 +104,17 @@ flowers-and-trees.md
 
 ## Tags
 
-Tags are optional metadata assigned to pages.
-
-Tags will become increasingly important in later phases.
+Tags are optional metadata stored as a list in frontmatter. New pages start
+with `tags: []`. The Phase 1 CLI preserves this field but does not manage it.
+Phase 2 provides tag editing in the web page forms; the dedicated Tags view is
+deferred to Phase 6.
 
 ## Search
 
-Search must support full-text lookup across all pages.
+Search matches a case-insensitive literal substring in page titles and
+Markdown bodies, not in other frontmatter fields. Each matching page appears
+once, in alphabetical title order. Empty queries are invalid; snippets and
+relevance ranking are not required for the MVP.
 
 ---
 
@@ -204,17 +212,15 @@ The objective is clarity rather than visual sophistication.
 
 ## Storage Structure
 
-Phase 1:
+Phase 0 and Phase 1:
 
 ```text
 wiki/
 ├── pages/
-├── templates/
-├── trash/
 └── config.yaml
 ```
 
-Future:
+Future phases create additional directories when needed:
 
 ```text
 wiki/
@@ -242,101 +248,90 @@ Benefits:
 
 ## Objective
 
-Create a fully usable file-based wiki without any web interface.
+Create, list, view, edit, and search file-backed wiki pages from the command
+line. The page identifier is the canonical lowercase ASCII slug; lists show
+both the human-readable title and slug.
 
-## Requirements
+## Commands
 
 ### Add Page
 
-Command:
-
-```bash
-wiki add "Flowers and Trees"
+```text
+wiki add <title> [--content TEXT]
 ```
 
-Expected behaviour:
-
-- Generate slug
-- Create markdown file
-- Add default frontmatter
-- Populate title
-- Set timestamps
+The title is required and `--content` is optional (empty body by default).
+Create `wiki/pages/<slug>.md`, with `title`, `slug`, `author: ""`,
+`created`/`updated` UTC timestamps, `tags: []`, `summary: ""`, and
+`status: draft` in the YAML frontmatter. Slugs use NFKD normalization and
+ASCII folding; punctuation/space runs become one hyphen. Reject an empty
+slug. If a slug already exists, report a duplicate and do not overwrite or
+auto-suffix it.
 
 ### List Pages
 
-Command:
-
-```bash
+```text
 wiki list
 ```
 
-Expected behaviour:
-
-- Display all pages
-- Sort alphabetically
+Display title and slug, one page per line, ordered by `title.casefold()` with
+slug as a stable tie-breaker. An empty wiki prints `No pages found.`.
 
 ### View Page
 
-Command:
-
-```bash
-wiki view flowers-and-trees
+```text
+wiki view <slug>
 ```
 
-Expected behaviour:
-
-- Display markdown content
+Print the complete Markdown source file, including frontmatter. Slug lookup is
+case-insensitive. An unknown slug is a clear error and returns a non-zero exit
+code.
 
 ### Edit Page
 
-Command:
-
-```bash
-wiki edit flowers-and-trees
+```text
+wiki edit <slug>
 ```
 
-Expected behaviour:
-
-- Open configured editor
+Open a temporary copy of the complete Markdown source in the configured
+editor (`VISUAL`, then `EDITOR`). On successful save, use the edited body but
+ignore all edited frontmatter values. Preserve the existing title, slug,
+author, created timestamp, tags, summary, and status; refresh `updated` in
+UTC; and rewrite valid frontmatter to the same page file. If no complete
+leading frontmatter block remains, treat the edited text as the body. A
+cancelled/failed editor leaves the stored page unchanged. If no editor is
+configured, report how to configure one and do not modify the page.
 
 ### Search
 
-Command:
-
-```bash
-wiki search rose
+```text
+wiki search <query>
 ```
 
-Expected behaviour:
+Trim and reject a blank query. Search a case-insensitive literal substring
+across titles and Markdown bodies, not other frontmatter fields. Return each
+matching page once, in list order, showing title and slug. Do not rank results
+or require snippets. Print `No pages match "<query>".` when there are no
+matches.
 
-- Search titles
-- Search content
-- Return matching pages
+## Tags
 
-### Tags
-
-Command:
-
-```bash
-wiki tags
-```
-
-Expected behaviour:
-
-- List known tags
+Phase 1 creates and preserves the `tags: []` metadata field but provides no
+tag command or assignment workflow. Phase 2 adds tag editing to the web page
+form; Phase 6 adds a dedicated Tags view.
 
 ## Constraints
 
-- Flat page structure only
-- No folders
-- No hierarchy
-- No AI
-- No attachments
-- No web UI
+- Flat page structure; no sections or nested folders.
+- No delete/trash, attachments, AI, search ranking, or web UI.
+- All page files are UTF-8 Markdown with YAML frontmatter; files remain the
+  source of truth.
 
 ## Success Criteria
 
-A user can create, edit, search and maintain pages entirely from the command line.
+A user can create, list, read, edit, and search pages with deterministic
+commands and clear errors. Focused tests verify each command's outputs, exit
+codes, filesystem effects, and the specified edge cases.
 
 ---
 
@@ -411,14 +406,11 @@ The built-in server is intended for:
 - Home networks
 - Trusted local networks
 
-The MVP does not require:
-
-- User accounts
-- Authentication
-- HTTPS
-- Internet exposure
-
-Documentation must clearly state that the server is intended for trusted local network use only.
+The MVP does not include user accounts, authentication, or HTTPS. The server
+is intended only for the local machine or a trusted local network. Public
+internet exposure, including port forwarding, is out of scope and must be
+explicitly discouraged in the setup documentation. State-changing web forms
+must use CSRF tokens; this protection does not add accounts or login.
 
 ---
 
@@ -441,6 +433,10 @@ The interface consists of:
 The content panel operates in either Reader Mode or Edit Mode.
 
 Only one mode is visible at any given time.
+
+The layout must be responsive. On narrow screens, the navigation panel may
+collapse behind a toggle so that page content remains readable and
+navigable on a phone.
 
 ---
 
@@ -499,7 +495,54 @@ Reader Mode is the default mode.
 
 Capabilities:
 
-- Read page 
+- Read page content rendered from Markdown.
+- Display the page's frontmatter metadata in the reader.
+- Escape raw HTML in Markdown rather than treating it as trusted markup.
+
+The canonical page URL is `/page/<slug>`. Page routes use slugs, not titles.
+An unknown slug returns a friendly 404 page.
+
+## Page Creation
+
+The Add Page action opens `/new`, with a form for title, optional Markdown
+body, and tags. Submitting a valid form creates a page through the Application
+use case and returns the user to the new page in Reader Mode. New page tags are
+optional and default to an empty list. Invalid titles and duplicate slugs
+produce a clear form error without overwriting an existing page.
+
+## Edit Mode
+
+The Edit action opens `/page/<slug>/edit`. The form allows editing the
+Markdown body and tags; it does not allow changing the page title or slug.
+Saving preserves the page's existing title, slug, author, created timestamp,
+summary, and status; it saves the supplied tags and body and refreshes
+`updated` in UTC. The web form does not expose raw YAML frontmatter.
+
+Tags are entered as a comma-separated free-form field. On save, trim each
+entry, discard blank values, remove case-insensitive duplicates, and preserve
+the spelling of the first occurrence. Tags are displayed as page metadata.
+Phase 2 does not provide a tag catalogue or Tags navigation view.
+
+## Search and Navigation
+
+The header search submits to `/search?q=<query>` and uses the Phase 1
+case-insensitive substring behavior across titles and Markdown bodies. Results
+show each matching page's title and slug in alphabetical order and link to
+`/page/<slug>`. Blank queries show a clear validation message. The navigation
+panel remains flat and alphabetically ordered; it remains visible in Reader
+Mode and Edit Mode. The Refresh action reloads the current page/list from the
+filesystem.
+
+## Form and Server Boundaries
+
+All web operations use the existing Application use cases; Flask routes do
+not read or write page files directly. State-changing forms include and verify
+a CSRF token. Page validation and persistence errors are shown as clear user
+messages, not tracebacks.
+
+The built-in server is unauthenticated by design and may bind to
+`0.0.0.0` for trusted-LAN access. It must not be exposed to the public
+internet. Document this limitation wherever the server is started.
 
 # Phase 3 - Wiki Features
 
