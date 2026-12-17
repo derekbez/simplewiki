@@ -21,7 +21,7 @@ These decisions must be made now so later phases don't require rework. They foll
 | Package manager | `uv` (with `pyproject.toml`, PEP 621) | Fast, locks the environment, standard layout |
 | Python | 3.12+ | Matches the specification |
 | CLI framework | Typer | Spec preference; thin presentation layer |
-| Frontmatter | python-frontmatter (PyYAML underneath) | Spec preference; handles the `---` delimiters for us |
+| Frontmatter | python-frontmatter with PyYAML | Parses Markdown frontmatter and the wiki YAML configuration |
 | Storage layout | `wiki/pages/*.md` + `wiki/config.yaml` per the spec | Files are the source of truth; no database |
 | Page identity | Slug derived from title, stored in frontmatter and as the filename | Spec: `flowers-and-trees.md` |
 | Repository port | Owned by Application; one port covers page operations and search | Storage is a capability required by use cases; a second search adapter is unnecessary for the filesystem MVP |
@@ -45,7 +45,7 @@ Everything below lives under the repository root (`D:\dev\simplewiki`). Note the
 simplewiki/
 ├── pyproject.toml
 ├── README.md                          (already exists; update setup section)
-├── .gitignore                          (add: .venv/, __pycache__/, *.egg-info/, dist/, .pytest_cache/)
+├── .gitignore                          (add: .venv/, __pycache__/, *.egg-info/, dist/, .pytest_cache/, .ruff_cache/)
 ├── src/
 │   └── simplewiki/
 │       ├── __init__.py                  (package version)
@@ -90,15 +90,15 @@ Each step is ordered so that it depends only on work completed in earlier steps.
 **Goal:** An installable package with a test runner, before any business code exists.
 
 1. Create `pyproject.toml` with:
-   - `[project]`: name `simplewiki`, `requires-python = ">=3.12"`, dependencies `typer`, `python-frontmatter`.
+   - `[project]`: name `simplewiki`, `requires-python = ">=3.12"`, dependencies `typer`, `python-frontmatter`, and `PyYAML`.
    - `[project.scripts]`: `wiki = "simplewiki.bootstrap:main"`.
    - `[build-system]`: hatchling with the `src/` layout configured.
-   - `[dependency-groups]` dev: `pytest`, `pytest-cov`.
-2. Add `.gitignore` for Python artifacts (`.venv/`, `__pycache__/`, `*.egg-info/`, `.pytest_cache/`, `dist/`).
-3. Run `uv sync --group dev` and verify `wiki --help` executes. With pip, install the package and test tools separately: `python -m pip install -e . pytest pytest-cov`.
+   - `[dependency-groups]` dev: `pytest`, `pytest-cov`, and `ruff`.
+2. Add `.gitignore` for Python artifacts (`.venv/`, `__pycache__/`, `*.egg-info/`, `.pytest_cache/`, `.ruff_cache/`, `dist/`).
+3. Run `uv sync --group dev`, commit the generated `uv.lock`, and verify `wiki --help` executes. With pip, install the package and test tools separately: `python -m pip install -e . pytest pytest-cov ruff`.
 4. Verify `python -m pytest` runs (zero tests collected is acceptable at this point).
 
-**Checkpoint:** `uv run wiki --help` works; `uv run pytest` exits cleanly.
+**Checkpoint:** `uv run wiki --help` works; `uv run pytest`, `uv run ruff check .`, and `uv run ruff format --check .` exit cleanly.
 
 ### Step 2 — Domain layer: value objects and slug rule
 
@@ -145,14 +145,14 @@ Each step is ordered so that it depends only on work completed in earlier steps.
 1. Create `src/simplewiki/infrastructure/config.py`:
    - Resolve the wiki root directory in this Infrastructure module (default `./wiki/` relative to the current working directory; allow override via the `SIMPLEWIKI_HOME` environment variable). Application use cases do not read environment variables or paths.
    - Ensure `wiki/pages/` exists on first use and write a minimal `wiki/config.yaml` if absent. Create `trash/` and `templates/` only when a later feature needs them. Use `pathlib.Path.mkdir(parents=True, exist_ok=True)`.
-   - No YAML parsing library needed yet if `config.yaml` stays empty; when fields are added later, PyYAML arrives with python-frontmatter anyway.
-2. Keep this module dependency-light: it may use PyYAML freely — Infrastructure is *allowed* to import third-party packages; Domain is not.
+   - Keep `config.yaml` empty until a configuration feature needs fields; use PyYAML for parsing when it does.
+2. Keep this module dependency-light: Infrastructure may use PyYAML; Domain may not import it.
 
 ### Step 6 — Infrastructure layer: filesystem repository (the Adapter)
 
 1. Create `src/simplewiki/infrastructure/filesystem_repository.py`:
    - `FilesystemPageRepository` implementing the Application-owned `PageRepository` port structurally (no inheritance required thanks to Protocol).
-   - `add`: check for duplicate slug → raise `DuplicatePageError` (domain exception — Infrastructure raising a domain exception is fine and keeps the application layer simple); serialize frontmatter using python-frontmatter or plain PyYAML; write `<slug>.md`; write atomically (write to temp file, then `os.replace`) to avoid half-written pages.
+   - `add`: check for duplicate slug → raise `DuplicatePageError` (domain exception — Infrastructure raising a domain exception is fine and keeps the application layer simple); serialize page frontmatter with python-frontmatter; write `<slug>.md`; write atomically (write to temp file, then `os.replace`) to avoid half-written pages.
    - `get`: read the file, deserialize; if missing raise `PageNotFoundError`. If the file exists but frontmatter is malformed, raise `InvalidPageError` with the filename — files are the source of truth, so a hand-edited file must produce a clear error, never a crash traceback.
    - `list_pages`: read only page metadata and return title/slug summaries without loading page bodies. Ordering is determined by the Application use case.
    - `search`: case-insensitive literal substring scan across title and Markdown body (not other frontmatter fields); return each matching page once. The Application validates and trims queries before calling the repository. No snippets, ranking, or database index.
@@ -195,13 +195,13 @@ Each step is ordered so that it depends only on work completed in earlier steps.
 
 ### Step 9 — Documentation and roadmap updates
 
-1. Update the root [README.md](/d:/dev/simplewiki/README.md) "Getting Started" section: Python 3.12+, `uv sync --group dev` (or `python -m pip install -e . pytest pytest-cov`), `uv run wiki --help`, and a pointer to `.knowledge/` docs.
+1. Update the root [README.md](/d:/dev/simplewiki/README.md) "Getting Started" section: Python 3.12+, `uv sync --group dev` (or `python -m pip install -e . pytest pytest-cov ruff`), `uv run wiki --help`, `uv run pytest`, Ruff commands, and a pointer to `.knowledge/` docs.
 2. Add `Phase 0` as a completed checkbox in the roadmap list in README.md, and create a matching one-line entry in the roadmap ordering so the phased approach stays visible.
 3. Add a short `.knowledge/PHASE0_STATUS.md` or extend this document with a completion log (which steps are done, dates) — optional but useful for the "progressive complexity" tracking.
 
 ### Step 10 — CI hygiene (minimal, not gold-plated)
 
-1. Add `.github/workflows/ci.yml`: single job on `ubuntu-latest` + `windows-latest`, Python 3.12, runs `uv sync --group dev` then `uv run pytest`. Keep it under 40 lines; it exists only to enforce that the test suite stays green and the dependency install stays reproducible.
+1. Add `.github/workflows/ci.yml`: single job on `ubuntu-latest` + `windows-latest`, Python 3.12, runs `uv sync --locked --group dev`, `uv run pytest`, `uv run ruff check .`, and `uv run ruff format --check .`. Keep it under 40 lines; it exists only to enforce the test suite, style checks, and reproducible dependency install.
 2. Add an automated architecture test that checks the allowed import directions: Domain imports only stdlib/Domain; Application imports only Domain/Application; Infrastructure imports only Application/Domain/Infrastructure; Presentation imports only Application/Presentation. The composition root is the sole exception and is tested separately.
 
 ### Step 11 — Verify locked page and CLI contracts

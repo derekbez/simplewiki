@@ -21,12 +21,15 @@ path. Phase 2 adds tag editing to page forms, but not a dedicated Tags view.
 
 ## 1. Flask presentation adapter
 
-- Add Flask as a Phase 2 dependency.
+- Add Flask, Mistune, and Flask-WTF as Phase 2 dependencies. Flask supplies
+  Jinja2; do not install a separate template engine.
 - Create an app factory that receives the Application use cases through the
   composition root.
 - Keep Flask routes thin: validate/translate HTTP input, call Application,
   render a template, and translate errors into HTTP responses or form
   messages.
+- Use server-rendered Jinja templates, ordinary HTML forms, and plain CSS. Do
+  not add a JavaScript framework, CSS framework, or frontend build pipeline.
 - Do not let routes read or write Markdown files directly.
 - Test routes with Flask's test client and injected fake Application ports;
   do not start a long-running server in route tests.
@@ -121,8 +124,8 @@ Use a simple header, navigation panel, and content panel:
 
 ## 7. Form protection and errors
 
-- Include a CSRF token in every state-changing form and verify it on POST.
-  This does not add authentication or user accounts.
+- Use Flask-WTF to include and verify a CSRF token in every state-changing
+  form. This does not add authentication or user accounts.
 - Translate known Application errors into user-readable form messages or
   appropriate status codes; do not display tracebacks.
 - Failed or invalid submissions must not partially write page files.

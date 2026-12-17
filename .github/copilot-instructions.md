@@ -36,6 +36,8 @@ flow, then wire dependencies at the composition root. Test Domain rules
 independently, Application with fake ports, Infrastructure with temporary
 filesystems, and presentation behavior at its boundary.
 
-Phase 0 documents the intended setup and test commands: `uv sync --group dev`
-and `uv run pytest`. Use the phase documents for implementation scope and
-acceptance criteria.
+The locked tools and dependency choices are in
+[`.knowledge/TECH_STACK.md`](../.knowledge/TECH_STACK.md). Phase 0 documents
+the intended setup and checks: `uv sync --group dev`, `uv run pytest`,
+`uv run ruff check .`, and `uv run ruff format --check .`. Use the phase
+documents for implementation scope and acceptance criteria.
