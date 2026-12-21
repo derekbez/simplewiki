@@ -1,623 +1,447 @@
-# SimpleWiki
+# SimpleWiki Specification
 
-## Project Overview
+This document describes **what** SimpleWiki does. It is the authoritative
+source for product behaviour and for the rules about how pages are stored.
 
-SimpleWiki is a lightweight, file-based wiki designed for personal knowledge management, learning, documentation and long-term information retention.
-
-The system stores all content as Markdown files with YAML frontmatter. Files are the source of truth. No database is required.
-
-The project is intended to be:
-
-- Easy to understand
-- Easy to deploy
-- Easy to back up
-- Usable by non-developers
-- Extensible by developers and AI agents
-- Incrementally expandable without requiring architectural redesign
+- For **where code goes**, read [ARCHITECTURE.md](./ARCHITECTURE.md).
+- For **which tools and libraries** to use, read [TECH_STACK.md](./TECH_STACK.md).
+- For **step-by-step work**, read the phase documents listed in
+  [Phases](#phases).
+- For unfamiliar terms, read the [glossary](./GLOSSARY.md).
 
 ---
 
-# Core Principles
+## 1. Project overview
 
-## Markdown First
+SimpleWiki is a small wiki for personal notes. It is a learning and teaching
+project, and it always runs on your own computer.
 
-All content is stored as Markdown files.
+Every page is a Markdown file with a short block of YAML frontmatter at the
+top. You can read and edit these files with any text editor, even without
+SimpleWiki. The files are the only copy of your content; there is no database.
 
-Users must be able to read and edit content using ordinary text editors.
+The project aims to be:
 
-## Files are the Source of Truth
-
-The application may generate indexes, caches and metadata, but the Markdown files remain authoritative.
-
-## No Database for MVP
-
-The MVP must function entirely from the filesystem.
-
-## Progressive Complexity
-
-Each phase should provide usable value independently.
-
-New features must not require rewriting previous phases.
-
-## Human-Friendly
-
-The UI and terminology should favour simplicity over technical correctness.
-
-Examples:
-
-- Page
-- Section
-- Tag
-- Related Pages
-
-Avoid advanced terminology where possible.
+- easy to understand, for people with limited software development
+  experience;
+- easy to install, run and back up;
+- built in small, working steps, where each step adds something useful and
+  does not require earlier work to be rewritten.
 
 ---
 
-# Functional Specification
+## 2. Core principles
 
-## Page
+1. **Markdown first.** All content is stored as Markdown text.
+2. **Files are the source of truth.** SimpleWiki may build indexes or caches
+   to make things faster, but these must be disposable. Deleting them must
+   never lose information, because they can be rebuilt from the files.
+3. **No database.** Every feature up to and including Phase 7 works from the
+   filesystem alone.
+4. **Local by design.** SimpleWiki runs on your computer. The web server
+   listens only on your own computer unless you explicitly ask it to accept
+   connections from your local network. There are no user accounts, no login
+   and no HTTPS.
+5. **Friendly words.** The interface uses plain terms such as Page, Section,
+   Tag and Related pages. Where a precise technical term is needed, use it
+   and explain it.
+6. **Tolerant of hand edits.** Because people can edit the files directly,
+   SimpleWiki must cope with files that are incomplete or slightly wrong. It
+   warns about problems and helps the user fix them; it never crashes or
+   deletes content because a file is unusual.
 
-A page represents a single Markdown document.
+---
 
-Each page contains:
+## 3. The wiki folder
 
-- YAML frontmatter
-- Markdown content body
+### 3.1 Where the wiki lives
 
-Example:
+The **wiki folder** (also called the *wiki home*) holds all of a user's pages.
+
+- Default location: a folder called `SimpleWiki` in the user's home folder.
+  - Windows: `C:\Users\<your name>\SimpleWiki`
+  - macOS: `/Users/<your name>/SimpleWiki`
+  - Linux: `/home/<your name>/SimpleWiki`
+- To use a different folder, set the `SIMPLEWIKI_HOME` environment variable
+  to the full path of that folder.
+- If the folder does not exist, SimpleWiki creates it the first time any
+  command needs it, and prints this message to standard error:
+
+  ```text
+  Created a new wiki at C:\Users\<your name>\SimpleWiki
+  ```
+
+- `wiki home` prints the location of the wiki folder (Phase 2).
+
+The wiki folder is deliberately **not** inside the source code repository.
+This stops personal notes from being committed to GitHub by accident. Whether
+a user backs up their wiki folder with Git, OneDrive or anything else is their
+own choice.
+
+### 3.2 What is inside the wiki folder
+
+```text
+SimpleWiki/
+├── config.yaml              Settings. Empty until a feature needs settings.
+├── pages/                   All pages live under this folder.
+│   ├── flowers-and-trees.md         A page with no section.
+│   └── nature/                      A section folder.
+│       ├── _section.yaml            Section settings (from Phase 5).
+│       └── composting.md            A page in the "nature" section.
+├── trash/                   Deleted pages (created on first delete, Phase 2).
+└── attachments/             Images and files (from Phase 4).
+```
+
+Rules for the `pages` folder:
+
+- Only files ending in `.md` are pages. Other files are ignored.
+- Files and folders whose names start with `.` or `_` are ignored. This lets
+  other tools keep their own hidden folders (for example `.obsidian`) and
+  lets SimpleWiki keep settings files such as `_section.yaml`.
+- Pages may be directly inside `pages/`, or inside **one** level of section
+  folder. Pages in deeper folders are not opened; they are reported as
+  problems (see [section 6](#6-page-problems-and-warnings)).
+
+---
+
+## 4. Pages
+
+### 4.1 What a page file looks like
+
+A page file has a frontmatter block between two `---` lines, followed by the
+Markdown body.
 
 ```markdown
 ---
 title: Flowers and Trees
 slug: flowers-and-trees
-author: ""
-created: 2026-12-04T12:00:00Z
-updated: 2026-12-04T12:00:00Z
+author: ''
+created: '2026-12-04T12:00:00Z'
+updated: '2026-12-04T12:00:00Z'
 tags: []
-summary: ""
+summary: ''
 status: draft
 ---
-
-# Flowers and Trees
+Notes about flowers.
 ```
 
-## Slug
+SimpleWiki does not add a heading to the body. The title is shown from the
+frontmatter.
 
-Every page has a slug derived from the title. Normalize with Unicode NFKD,
-fold to lowercase ASCII, replace each run of punctuation/whitespace/non-ASCII
-characters with one hyphen, and trim hyphens. Reject a title if no ASCII
-letters or digits remain. Slugs must be unique; collisions are errors and are
-never resolved by automatic suffixing.
+### 4.2 Frontmatter fields
 
-Example:
+| Field | Type | Meaning | New page default |
+| --- | --- | --- | --- |
+| `title` | text | The human-readable page name. | The title the user typed, with spaces trimmed from each end |
+| `slug` | text | A copy of the page's filename without `.md`. Kept for readability; the filename always wins. | Generated from the title |
+| `author` | text | Optional author name. | `''` (empty) |
+| `created` | timestamp | When the page was created. Never changed after that. | The current time |
+| `updated` | timestamp | When SimpleWiki last saved the page. | The current time |
+| `tags` | list of text | Optional labels. | `[]` (empty list) |
+| `summary` | text | Optional one-line description. | `''` (empty) |
+| `status` | `draft` or `published` | A label for the user's own use. It does not change any behaviour. | `draft` |
 
-```text
-Flowers and Trees
-```
+Rules for writing frontmatter:
 
-becomes
+- **Timestamps** are always UTC (Coordinated Universal Time), written as text
+  in the form `YYYY-MM-DDTHH:MM:SSZ`, for example `2026-12-04T12:00:00Z`.
+  YAML may put quotes around them; that is fine. Seconds are the smallest
+  unit; fractions of a second are dropped.
+- When **reading**, SimpleWiki accepts a timestamp written as text or one
+  that YAML has already converted into a date and time. A timestamp with no
+  time zone is treated as UTC.
+- Fields are always written in the order shown in the table above.
+- **Unknown fields are kept.** If a user or another tool has added extra
+  frontmatter fields, SimpleWiki keeps them, unchanged, after its own fields
+  whenever it saves the page.
+- The section is **not** stored in frontmatter. The folder a page is in
+  decides its section. This means a user can move a page to another section
+  by moving the file, and nothing gets out of step.
+- Files are always read and written as UTF-8 and always end with a newline.
 
-```text
-flowers-and-trees.md
-```
+### 4.3 Slugs
 
-## Tags
+A **slug** is the short, web-safe name used for a page's filename and web
+address. SimpleWiki makes a slug from a title like this:
 
-Tags are optional metadata stored as a list in frontmatter. New pages start
-with `tags: []`. The Phase 1 CLI preserves this field but does not manage it.
-Phase 2 provides tag editing in the web page forms; the dedicated Tags view is
-deferred to Phase 6.
-
-## Search
-
-Search matches a case-insensitive literal substring in page titles and
-Markdown bodies, not in other frontmatter fields. Each matching page appears
-once, in alphabetical title order. Empty queries are invalid; snippets and
-relevance ranking are not required for the MVP.
-
----
-
-# Technical Specification
-
-## Technical Stack
-
-The locked language, frameworks, libraries, development tools, storage, and
-source-control choices are documented in [TECH_STACK.md](./TECH_STACK.md).
-That document is authoritative; this specification intentionally does not
-repeat alternative or merely recommended packages.
-
----
-
-# Phase 1 - Command Line MVP
-
-## Objective
-
-Create, list, view, edit, and search file-backed wiki pages from the command
-line. The page identifier is the canonical lowercase ASCII slug; lists show
-both the human-readable title and slug.
-
-## Commands
-
-### Add Page
-
-```text
-wiki add <title> [--content TEXT]
-```
-
-The title is required and `--content` is optional (empty body by default).
-Create `wiki/pages/<slug>.md`, with `title`, `slug`, `author: ""`,
-`created`/`updated` UTC timestamps, `tags: []`, `summary: ""`, and
-`status: draft` in the YAML frontmatter. Slugs use NFKD normalization and
-ASCII folding; punctuation/space runs become one hyphen. Reject an empty
-slug. If a slug already exists, report a duplicate and do not overwrite or
-auto-suffix it.
-
-### List Pages
-
-```text
-wiki list
-```
-
-Display title and slug, one page per line, ordered by `title.casefold()` with
-slug as a stable tie-breaker. An empty wiki prints `No pages found.`.
-
-### View Page
-
-```text
-wiki view <slug>
-```
-
-Print the complete Markdown source file, including frontmatter. Slug lookup is
-case-insensitive. An unknown slug is a clear error and returns a non-zero exit
-code.
-
-### Edit Page
-
-```text
-wiki edit <slug>
-```
-
-Open a temporary copy of the complete Markdown source in the configured
-editor (`VISUAL`, then `EDITOR`). On successful save, use the edited body but
-ignore all edited frontmatter values. Preserve the existing title, slug,
-author, created timestamp, tags, summary, and status; refresh `updated` in
-UTC; and rewrite valid frontmatter to the same page file. If no complete
-leading frontmatter block remains, treat the edited text as the body. A
-cancelled/failed editor leaves the stored page unchanged. If no editor is
-configured, report how to configure one and do not modify the page.
-
-### Search
-
-```text
-wiki search <query>
-```
-
-Trim and reject a blank query. Search a case-insensitive literal substring
-across titles and Markdown bodies, not other frontmatter fields. Return each
-matching page once, in list order, showing title and slug. Do not rank results
-or require snippets. Print `No pages match "<query>".` when there are no
-matches.
-
-## Tags
-
-Phase 1 creates and preserves the `tags: []` metadata field but provides no
-tag command or assignment workflow. Phase 2 adds tag editing to the web page
-form; Phase 6 adds a dedicated Tags view.
-
-## Constraints
-
-- Flat page structure; no sections or nested folders.
-- No delete/trash, attachments, AI, search ranking, or web UI.
-- All page files are UTF-8 Markdown with YAML frontmatter; files remain the
-  source of truth.
-
-## Success Criteria
-
-A user can create, list, read, edit, and search pages with deterministic
-commands and clear errors. Focused tests verify each command's outputs, exit
-codes, filesystem effects, and the specified edge cases.
-
----
-
-# Phase 2 - Web User Interface MVP
-
-## Objective
-
-Provide a simple browser-based interface on top of the file-based wiki.
-
-The web interface must make the wiki usable for non-technical users while preserving the underlying file-based architecture. All content continues to be stored as Markdown files with YAML frontmatter.
-
----
-
-## Local Wiki Server
-
-### Objective
-
-Provide a simple mechanism to launch and access the web interface without requiring knowledge of Flask, Python web servers or browser configuration.
-
-### Start Server Command
-
-Command:
-
-```bash
-wiki serve
-```
-
-Expected behaviour:
-
-- Starts the Flask web server
-- Displays the local access URL
-- Displays the LAN access URL
-- Opens the user's default browser automatically
-- Continues running until stopped by the user
-
-Example output:
-
-```text
-SimpleWiki Server Started
-
-Local:
-http://localhost:5000
-
-LAN:
-http://192.168.1.50:5000
-```
-
-### LAN Access
-
-The web server should support access from other devices on the local network.
+1. Trim spaces from each end of the title.
+2. Apply Unicode NFKD normalisation. This splits accented letters into a
+   plain letter plus an accent mark, so `é` becomes `e` + accent.
+3. Remove every character that is not plain ASCII (this drops the accent
+   marks).
+4. Change all letters to lower case.
+5. Replace each run of characters that are not `a`–`z` or `0`–`9` with a
+   single hyphen (`-`).
+6. Remove hyphens from the start and end.
+7. If nothing is left, the title is invalid.
 
 Examples:
 
-- Desktop PC
-- Laptop
-- Tablet
-- Mobile phone
+| Title | Slug |
+| --- | --- |
+| `Flowers and Trees` | `flowers-and-trees` |
+| `  Café & Crème!  ` | `cafe-creme` |
+| `ESP32 Display -- v2` | `esp32-display-v2` |
+| `日本語` | *invalid: no ASCII letters or digits remain* |
+| `!!!` | *invalid* |
 
-The server should bind to:
+This is ASCII folding, not translation. Titles written only in scripts that
+do not fold to ASCII letters (for example Japanese or Arabic) are rejected,
+with a message asking the user to include some Latin letters or digits.
 
-```text
-0.0.0.0
-```
+A valid slug matches this pattern: lower-case letters and digits, with single
+hyphens between groups (`^[a-z0-9]+(-[a-z0-9]+)*$`).
 
-to allow LAN access.
+### 4.4 Sections
 
-### Security
+A **section** is a folder that groups related pages, for example `nature` or
+`projects`. Sections are a full feature in Phase 5, but **page identity
+includes the section from Phase 1**. This means sections can be added later
+without changing how pages are identified, stored or linked.
 
-The built-in server is intended for:
+- A section folder name follows the same rules as a slug.
+- Sections are one level deep. A section cannot contain another section.
+- From Phase 5, a section folder may contain `_section.yaml` with a display
+  title, for example `title: Nature Notes`. Without it, the folder name is
+  shown.
+- Before Phase 5, SimpleWiki creates pages only directly inside `pages/`, but
+  it lists, opens, edits and searches pages that a user has put inside a
+  section folder by hand.
 
-- Personal use
-- Home networks
-- Trusted local networks
+### 4.5 Page IDs
 
-The MVP does not include user accounts, authentication, or HTTPS. The server
-is intended only for the local machine or a trusted local network. Public
-internet exposure, including port forwarding, is out of scope and must be
-explicitly discouraged in the setup documentation. State-changing web forms
-must use CSRF tokens; this protection does not add accounts or login.
+A **page ID** identifies exactly one page. It is the page's path inside the
+`pages` folder, without `.md`, always using a forward slash.
 
----
+| File | Page ID |
+| --- | --- |
+| `pages/flowers-and-trees.md` | `flowers-and-trees` |
+| `pages/nature/composting.md` | `nature/composting` |
 
-## Layout
+Rules:
 
-```text
-+-----------------------------------------+
-| Header                                  |
-+-----------------------------------------+
-| Navigation | Content                    |
-+-----------------------------------------+
-```
-
-The interface consists of:
-
-- Header
-- Navigation panel
-- Content panel
-
-The content panel operates in either Reader Mode or Edit Mode.
-
-Only one mode is visible at any given time.
-
-The layout must be responsive. On narrow screens, the navigation panel may
-collapse behind a toggle so that page content remains readable and
-navigable on a phone.
-
----
-
-## Header
-
-The header provides access to common actions.
-
-Initial functions:
-
-- Add Page
-- Search
-- Refresh
-
-Example:
-
-```text
-+ Add Page    Search    Refresh
-```
+- A page ID is either `<slug>` or `<section>/<slug>`.
+- Page IDs are unique. The same slug may be used in two different sections:
+  `nature/composting` and `projects/composting` are different pages.
+- Two titles that produce the same slug in the same section are duplicates.
+  The second page is refused with a clear message. SimpleWiki never
+  overwrites a page and never adds a number to make a slug unique.
+- When a user types a page ID, SimpleWiki trims spaces, changes it to lower
+  case and changes any backslash (`\`) to a forward slash, then checks that
+  it is a valid page ID. So `Nature\Composting` finds `nature/composting`.
+- The command line and web addresses always use page IDs, never titles.
 
 ---
 
-## Navigation Panel
+## 5. Changing pages safely
 
-Displays all pages in the wiki.
+These rules apply to every way of changing a page (command line or web).
 
-Phase 2 uses a flat page structure.
-
-Pages are listed alphabetically.
-
-Example:
-
-```text
-Bird Notes
-ESP32 Display
-Flowers and Trees
-Garden Ideas
-```
-
-Functions:
-
-- Select page
-- Navigate pages
-- Search results navigation
-
-The navigation panel remains visible in both Reader Mode and Edit Mode.
+- **Atomic writes.** SimpleWiki writes the new content to a temporary file in
+  the same folder, then replaces the page file in one step. If the computer
+  crashes part-way through, the user has either the old page or the new
+  page, never half of one.
+- **No silent overwrites.** Creating, renaming or moving a page never
+  replaces an existing page.
+- **Conflict check.** When a page is opened for editing, SimpleWiki remembers
+  its `updated` value. When saving, it checks that value again. If the page
+  was saved by someone else in the meantime (for example in another browser
+  tab), the save is refused with a clear message and the user's text is not
+  lost.
+- **Saving repairs a page.** Saving a page that has problems (see section 6)
+  writes complete, valid frontmatter, using the fallback values that
+  SimpleWiki showed the user.
+- **No change, no save.** If an edit changes nothing, the file is not
+  rewritten and `updated` is not changed.
 
 ---
 
-## Reader Mode
+## 6. Page problems and warnings
 
-### Objective
+Because users can edit files by hand, some files will not match the rules.
+SimpleWiki **reports** these problems; it does not refuse to start, crash or
+change the file without being asked.
 
-Provide a clean reading experience for Markdown content.
+### 6.1 Problems with a page that can still be opened
 
-Reader Mode is the default mode.
+| Problem code | When it happens | What SimpleWiki does instead |
+| --- | --- | --- |
+| `no-frontmatter` | The file has no frontmatter block. | Uses the whole file as the body. |
+| `unreadable-frontmatter` | The frontmatter is not valid YAML, or is not a set of named fields. | Uses the **whole file, including the broken frontmatter text,** as the body, so nothing is lost. |
+| `missing-fields` | One or more fields are missing or have the wrong type, for example no `title` or a `created` value that is not a date. | Uses a fallback value for each missing or wrong field. |
+| `slug-mismatch` | The `slug` field is missing or differs from the filename. | Uses the filename. |
 
-Capabilities:
+Fallback values:
 
-- Read page content rendered from Markdown.
-- Display the page's frontmatter metadata in the reader.
-- Escape raw HTML in Markdown rather than treating it as trusted markup.
+- **title:** made from the filename. Replace hyphens with spaces and make the
+  first letter upper case: `garden-ideas.md` becomes `Garden ideas`.
+- **created** and **updated:** the file's last-modified time, in UTC.
+- **tags:** an empty list. **author** and **summary:** empty text.
+  **status:** `draft`.
 
-The canonical page URL is `/page/<slug>`. Page routes use slugs, not titles.
-An unknown slug returns a friendly 404 page.
+### 6.2 Files that cannot be opened
 
-## Page Creation
+| Problem code | When it happens |
+| --- | --- |
+| `invalid-name` | The file name (without `.md`) or its section folder name is not a valid slug, for example `My Notes.md` or `Projects/plan.md`. |
+| `too-deep` | The file is more than one folder below `pages/`, for example `pages/a/b/page.md`. |
 
-The Add Page action opens `/new`, with a form for title, optional Markdown
-body, and tags. Submitting a valid form creates a page through the Application
-use case and returns the user to the new page in Reader Mode. New page tags are
-optional and default to an empty list. Invalid titles and duplicate slugs
-produce a clear form error without overwriting an existing page.
+These files have no valid page ID, so SimpleWiki cannot open them. They are
+listed separately with a suggested fix, such as "Rename to `my-notes.md`".
 
-## Edit Mode
+### 6.3 Where problems are shown
 
-The Edit action opens `/page/<slug>/edit`. The form allows editing the
-Markdown body and tags; it does not allow changing the page title or slug.
-Saving preserves the page's existing title, slug, author, created timestamp,
-summary, and status; it saves the supplied tags and body and refreshes
-`updated` in UTC. The web form does not expose raw YAML frontmatter.
-
-Tags are entered as a comma-separated free-form field. On save, trim each
-entry, discard blank values, remove case-insensitive duplicates, and preserve
-the spelling of the first occurrence. Tags are displayed as page metadata.
-Phase 2 does not provide a tag catalogue or Tags navigation view.
-
-## Search and Navigation
-
-The header search submits to `/search?q=<query>` and uses the Phase 1
-case-insensitive substring behavior across titles and Markdown bodies. Results
-show each matching page's title and slug in alphabetical order and link to
-`/page/<slug>`. Blank queries show a clear validation message. The navigation
-panel remains flat and alphabetically ordered; it remains visible in Reader
-Mode and Edit Mode. The Refresh action reloads the current page/list from the
-filesystem.
-
-## Form and Server Boundaries
-
-All web operations use the existing Application use cases; Flask routes do
-not read or write page files directly. State-changing forms include and verify
-a CSRF token. Page validation and persistence errors are shown as clear user
-messages, not tracebacks.
-
-The built-in server is unauthenticated by design and may bind to
-`0.0.0.0` for trusted-LAN access. It must not be exposed to the public
-internet. Document this limitation wherever the server is started.
-
-# Phase 3 - Wiki Features
-
-## Objective
-
-Introduce relationships between pages.
-
-## Features
-
-### Wiki Links
-
-```markdown
-[[Composting]]
-```
-
-### Backlinks
-
-Display pages that reference the current page.
-
-### Attachments
-
-Support:
-
-- Images
-- PDFs
-- Documents
-
-### Related Pages
-
-Simple keyword-based implementation.
-
-### Dead Link Detection
-
-Identify links pointing to missing pages.
+- `wiki list` shows each page's problems under that page, then lists files
+  that cannot be opened, then prints a short note explaining how to fix them.
+- `wiki view` prints the file as it is, then prints any problems to standard
+  error.
+- `wiki search` searches problem pages using their fallback title.
+- The web interface marks problem pages in the navigation list and shows a
+  warning box at the top of the page.
+- Editing and saving a page (command line or web) repairs it.
 
 ---
 
-# Phase 4 - Sections
+## 7. Search
 
-## Objective
+- Search looks for the query as plain text, not a pattern, in page titles and
+  page bodies. It does not search other frontmatter fields.
+- Upper and lower case are treated as the same.
+- Spaces are trimmed from each end of the query. An empty query is an error.
+- Each matching page appears once, in the same order as the page list.
+- There is no ranking and there are no snippets (see the
+  [wishlist](#wishlist)).
 
-Introduce organised hierarchy.
+## 8. Page order
 
-## Section Concept
-
-A Section is a user-visible grouping of related pages.
-
-Examples:
-
-- Nature
-- Projects
-- Reference
-- Learning
-
-## Add Section
-
-Capability:
-
-```text
-+ Add Section
-```
-
-Creates a new grouping.
-
-## File Layout
-
-```text
-pages/
-├── Nature/
-├── Projects/
-└── Reference/
-```
-
-## Add Page Enhancement
-
-User may choose:
-
-- Page title
-- Destination section
-
-## Navigation
-
-Navigation panel changes from:
-
-```text
-Flat page list
-```
-
-to:
-
-```text
-Section
-  Page
-  Page
-```
-
-## Success Criteria
-
-Users can organise growing knowledge bases into meaningful groups.
+Wherever pages are listed (command line, navigation panel or search results),
+sort them by title, ignoring upper and lower case (Python
+`title.casefold()`). If two titles are the same, sort by page ID.
 
 ---
 
-# Phase 5 - AI Assistance
+## Phases
 
-## Objective
+SimpleWiki is built in phases. Each phase is split into small **slices**. A
+slice is a piece of work small enough for one pull request, with one to three
+"done when" checks.
 
-Use AI to improve discoverability and maintenance.
+| Phase | Name | Plan | Plan status |
+| --- | --- | --- | --- |
+| 1 | Scaffold | [Phase1_Scaffold.md](./Phase1_Scaffold.md) | Detailed |
+| 2 | Command line | [Phase2_CLI.md](./Phase2_CLI.md) | Detailed |
+| 3 | Web interface | [Phase3_Web_UI.md](./Phase3_Web_UI.md) | Detailed |
+| 4 | Wiki links and attachments | [Phase4_Links_Attachments.md](./Phase4_Links_Attachments.md) | Draft |
+| 5 | Sections | [Phase5_Sections.md](./Phase5_Sections.md) | Draft |
+| 6 | Local AI assistance | [Phase6_Local_AI.md](./Phase6_Local_AI.md) | Draft |
+| 7 | Alternative views | [Phase7_Views.md](./Phase7_Views.md) | Draft |
 
-## Features
+The draft plans for Phases 4–7 list slices, outline steps, "done when" checks
+and open questions. Before starting one of these phases, review its plan
+against what has been built, settle its open questions, and add the same
+level of detail as Phases 1–3: exact messages, tests and edge cases.
 
-- Automatic tag suggestions
-- Automatic summaries
-- Suggested wiki links
-- Semantic search
-- Related page recommendations
-- Knowledge gap identification
+### Phase 1 – Scaffold
 
-AI features must be advisory.
+Set up the project, tools and automated checks, then build one thin feature
+through every layer: `wiki add` and `wiki view`. See
+[Phase1_Scaffold.md](./Phase1_Scaffold.md).
 
-Users remain in control of modifications.
+### Phase 2 – Command line
 
----
+Complete the command line: `list` (with problem warnings), `search`, `edit`,
+`rename`, `delete` and `home`. See [Phase2_CLI.md](./Phase2_CLI.md).
 
-# Phase 6 - Alternative Knowledge Views
-
-## Objective
-
-Provide multiple ways to navigate the same information.
-
-## Sections View
-
-Traditional hierarchy.
-
-## Tags View
-
-Organise pages by tag.
-
-Pages may appear in multiple tag collections.
-
-## Graph View
-
-Visualise relationships between pages.
-
-Examples:
-
-- Links
-- References
-- Related topics
-
-The graph should prioritise clarity and usefulness.
-
----
-
-# Wishlist
-
-## Publishing
-
-- Static HTML export
-- PDF export
-- ZIP export
-- Read-only website generation
-
-## Templates
-
-Reusable page templates.
-
-## Daily Notes
-
-Automatic date-based pages.
-
-## Journal Mode
-
-Chronological note taking.
-
-## Collections
-
-Custom curated groups independent of sections.
-
-## Ordering
-
-Custom page ordering within sections.
-
-Potential future implementation:
+Command summary:
 
 ```text
-.index
+wiki add <title> [--content TEXT]      Phase 1
+wiki view <page-id>                     Phase 1
+wiki list                               Phase 2
+wiki search <query>                     Phase 2
+wiki edit <page-id>                     Phase 2
+wiki rename <page-id> <new title>       Phase 2
+wiki delete <page-id> [--yes]           Phase 2
+wiki home                               Phase 2
+wiki serve [--lan] [--port N] [--no-browser]   Phase 3
 ```
 
-Metadata file controlling navigation order.
+### Phase 3 – Web interface
 
-## Revision History UI
+A browser interface served by `wiki serve`. By default it is available only
+at `http://127.0.0.1:5000` on the user's own computer. `--lan` makes it
+available to other devices on the local network, with a clear warning. See
+[Phase3_Web_UI.md](./Phase3_Web_UI.md).
 
-Expose Git history through the web interface.
+### Phase 4 – Wiki links and attachments (outline)
+
+- **Wiki links.** `[[Composting]]` links to a page by title.
+  `[[nature/composting]]` links to a page by page ID.
+  `[[Composting|see composting]]` shows different link text. A title link
+  looks first in the current page's section, then in the whole wiki. If more
+  than one page matches, the link is shown as ambiguous with a list of
+  choices.
+- **Dead links.** Links to pages that do not exist are shown differently in
+  Reader Mode and listed by a `wiki links --dead` command.
+- **Backlinks.** Each page shows which other pages link to it.
+- **Attachments.** Upload images and PDFs from the web edit form. Files are
+  stored in `attachments/<page-id>/` and linked from the page body. Set an
+  upload size limit.
+- **Related pages.** Suggest pages that share tags or many words.
+
+### Phase 5 – Sections (outline)
+
+Because page IDs have included the section since Phase 1, this phase adds
+features without changing how pages are stored.
+
+- Create a section (`wiki section add <name>` and a web form). This creates
+  the folder and `_section.yaml`.
+- Add a page into a section (`wiki add <title> --section <name>` and a
+  choice on the web form).
+- Move a page between sections (`wiki move <page-id> <section>` and a web
+  action). Moving changes the page ID; wiki links by title keep working.
+- Rename a section and delete an empty section.
+- The navigation panel groups pages under their sections.
+
+### Phase 6 – Local AI assistance (outline)
+
+- AI features use an **OpenAI-compatible API** running on the user's own
+  computer, for example [Ollama](https://ollama.com) at
+  `http://localhost:11434/v1`. LM Studio and llama.cpp's server also work.
+- AI is **off by default**. It is turned on in `config.yaml` with a server
+  address and model name.
+- If the configured address is not on the user's own computer, SimpleWiki
+  warns that page content will be sent to another machine.
+- Suggested features: summary suggestions, tag suggestions, wiki link
+  suggestions, related pages and semantic search (search by meaning). Any
+  stored embeddings (number lists that represent meaning) are a disposable
+  cache in the wiki folder.
+- AI only **suggests**. The user must accept a suggestion before any page is
+  changed.
+- If the AI server is not running, AI features show a clear message and the
+  rest of SimpleWiki keeps working.
+
+### Phase 7 – Alternative views (outline)
+
+- **Sections view:** the section tree (from Phase 5).
+- **Tags view:** pages grouped by tag. A page can appear under several tags.
+- **Graph view:** a picture of how pages link to each other. This probably
+  needs a small JavaScript library; decide which one at the start of the
+  phase and record it in [TECH_STACK.md](./TECH_STACK.md).
+
+---
+
+## Wishlist
+
+Ideas that are not yet planned into a phase:
+
+- Search snippets (a short extract around each match) and simple ranking.
+- Update wiki links automatically when a page is renamed or moved.
+- Publishing: static HTML export, PDF export, ZIP export, read-only website.
+- Page templates.
+- Daily notes and a journal mode.
+- Collections: curated groups of pages, independent of sections.
+- Custom page order within a section, stored in `_section.yaml`.
+- Revision history in the web interface, using Git, for users who keep their
+  wiki folder in Git.
+- Restore from trash in the web interface.

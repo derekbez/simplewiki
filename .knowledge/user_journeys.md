@@ -1,143 +1,217 @@
 # SimpleWiki User Journeys
 
-This document outlines the expected flows and scenarios a user might follow through SimpleWiki, mapped against the project's development phases.
+This document describes what a user does, step by step, in each phase. Each
+journey shows what the user wants, what they do and what SimpleWiki does.
+For exact rules, see [specification.md](./specification.md).
 
 ---
 
-## 🚀 Phase 1: Command Line MVP Journeys
+## Phase 1: Scaffold
 
-These flows cover the essential file-based functionality without a graphical interface.
+### 1. Create a first page
 
-### 1. Creating and Managing a New Page
-**Goal:** A user wants to start a new document for a new idea.
-**Steps:**
-1.  User runs `wiki add "New Topic Title" --content "Initial notes."`, or omits `--content` to create an empty page.
-2.  The system generates a slug (e.g., `new-topic-title.md`).
-3.  A new Markdown file is created in the appropriate location (e.g., `wiki/pages/`).
-4.  The file is populated with default frontmatter, including the title and initial timestamps.
-5.  User runs `wiki view new-topic-title` to confirm creation; the CLI displays the full Markdown source, including frontmatter.
+**The user wants to:** write down a new idea.
 
-### 2. Discovering Content
-**Goal:** A user wants to see what content already exists.
-**Steps:**
-1.  User runs `wiki list`.
-2.  The CLI displays an alphabetically sorted list of all page slugs/titles.
-3.  User selects a page, e.g., `wiki view flowers-and-trees`.
-4.  The system displays the full Markdown source, including frontmatter.
+1. The user runs `wiki add "Flowers and Trees" --content "Notes about
+   flowers."`. (Without `--content`, the page starts empty.)
+2. If this is the first time, SimpleWiki creates the wiki folder and prints
+   `Created a new wiki at C:\Users\<name>\SimpleWiki`.
+3. SimpleWiki makes the slug `flowers-and-trees` and creates
+   `pages/flowers-and-trees.md` with frontmatter and the text.
+4. SimpleWiki prints `Added "Flowers and Trees" (flowers-and-trees).`
 
-### 3. Information Retrieval via Search
-**Goal:** A user is looking for a specific concept or keyword.
-**Steps:**
-1.  User runs `wiki search keyword`.
-2.  The system searches titles and Markdown bodies using a case-insensitive substring match.
-3.  The CLI returns matching page titles and slugs in alphabetical order, allowing the user to select one for viewing.
+**If something goes wrong:** if a page called `flowers-and-trees` already
+exists, SimpleWiki says so and does not change it. The user chooses a
+different title.
 
-### 4. Editing Content
-**Goal:** A user needs to update an existing page.
-**Steps:**
-1.  User identifies the page, e.g., `flowers-and-trees`.
-2.  User runs `wiki edit flowers-and-trees`.
-3.  The system opens a temporary copy of the complete Markdown source in the configured text editor.
-4.  User changes the body and saves. Frontmatter edits are ignored; SimpleWiki preserves the original metadata, refreshes `updated`, and rewrites valid frontmatter.
-5.  The updated page is written back to the same Markdown file. If editing is cancelled or fails, the stored page remains unchanged.
+### 2. Check a page
+
+**The user wants to:** see exactly what was saved.
+
+1. The user runs `wiki view flowers-and-trees`.
+2. SimpleWiki prints the whole file, including the frontmatter.
 
 ---
 
-## 🌐 Phase 2: Web User Interface MVP Journeys
+## Phase 2: Command line
 
-These flows introduce a browser interface while maintaining the file-based storage foundation.
+### 3. See what is in the wiki
 
-### 5. Starting and Accessing the Wiki
-**Goal:** A user wants to start the local wiki server and browse it.
-**Steps:**
-1.  User runs `wiki serve`.
-2.  The server starts on `0.0.0.0:5000` and reports the local URL and available LAN URLs.
-3.  The system opens the user's default browser to `http://localhost:5000`.
-4.  User sees a warning that the unauthenticated server is only for local/trusted-LAN use and must not be exposed publicly.
-5.  User views the index/page list in the Navigation Panel.
+1. The user runs `wiki list`.
+2. SimpleWiki lists every page as "Title  (page-id)", in alphabetical order
+   by title. Pages in section folders show the section in their page ID, for
+   example `(nature/composting)`.
 
-### 6. Reading Content in Reader Mode
-**Goal:** A user wants to read a page cleanly.
-**Steps:**
-1.  User navigates to a specific page via the Navigation Panel (e.g., "Flowers and Trees").
-2. The interface renders the Markdown body in Reader Mode, escapes raw HTML, and shows page metadata.
-3. The user reads the content and navigates to the page using its slug-based URL.
+### 4. Notice and fix a hand-edited file
 
-### 7. Browsing and Finding Content (UI Interaction)
-**Goal:** A user is exploring the wiki's structure.
-**Steps:**
-1.  User views the Navigation Panel, which lists all available pages alphabetically.
-2.  User uses the search functionality (via the header) to refine their list of potential pages.
-3. User clicks a page title to navigate to that page's slug-based URL.
-4. On a phone, the user opens the navigation panel with its toggle and returns to readable page content.
+**The user wants to:** keep their wiki healthy after editing files outside
+SimpleWiki.
 
-### 8. Managing Page Tags
-**Goal:** A user assigns tags while creating or editing a page.
-Steps:
-1. User opens the add or edit form.
-2. User enters or removes tags in a comma-separated field.
-3. The web UI trims values, drops blanks, removes case-insensitive duplicates while preserving first spelling, and saves the tag list to YAML frontmatter.
-4. Reader Mode displays the page's tags. A dedicated Tags navigation view is deferred to Phase 6.
+1. The user copied `garden-ideas.md` into `pages/nature/` from another app.
+   It has no frontmatter. They also created `My Notes.md`.
+2. The user runs `wiki list`.
+3. SimpleWiki lists "Garden ideas  (nature/garden-ideas)" with the warning
+   "This page has no frontmatter, so default values are shown." It also
+   lists `My Notes.md` under "Files that cannot be opened" with the
+   suggestion "Rename it to my-notes.md".
+4. The user runs `wiki edit nature/garden-ideas` and saves. SimpleWiki
+   writes complete frontmatter. The user renames `My Notes.md` to
+   `my-notes.md`.
+5. `wiki list` now shows no warnings.
 
----
+### 5. Find something
 
-## 🔗 Phase 3: Wiki Features Journeys
+1. The user runs `wiki search compost`.
+2. SimpleWiki lists every page whose title or body contains "compost",
+   ignoring upper and lower case.
 
-These flows introduce relationships between pages and attachments.
+### 6. Edit a page
 
-### 9. Linking Content (Internal Linking)
-**Goal:** A user wants to connect two ideas together.
-**Steps:**
-1.  User is editing Page A.
-2.  User inserts a wiki link like `[[Page B]]` into the Markdown content.
-3.  The system should render this as a clickable link in Reader Mode.
+1. The user runs `wiki edit flowers-and-trees`.
+2. SimpleWiki opens the page body in their text editor (Notepad on Windows
+   if no editor is set up).
+3. The user makes changes, saves and closes the editor.
+4. SimpleWiki saves the new body, updates the `updated` time and prints
+   `Saved "Flowers and Trees" (flowers-and-trees).`
 
-### 10. Discovering Connections (Backlinks)
-**Goal:** A user is viewing a page and wants to see what other pages reference it.
-**Steps:**
-1.  User views Page B.
-2.  The system automatically displays a "Backlinks" section listing Page A.
+**If something goes wrong:** if the editor fails, nothing changes. If the
+page was changed elsewhere while the editor was open, SimpleWiki does not
+save, and tells the user where to find a copy of their text.
 
-### 11. Managing Attachments
-**Goal:** A user wants to include an image with a page.
-**Steps:**
-1.  User is editing a page.
-2.  User uploads an image (e.g., `photo.png`).
-3.  The image is stored in the attachments directory, and the page Markdown is updated to reference it.
-4.  The image is displayed correctly in Reader Mode.
+### 7. Fix a typo in a title
+
+1. The user runs `wiki rename flowres "Flowers"`.
+2. SimpleWiki changes the title, renames the file to `flowers.md` and prints
+   the old and new page IDs.
+
+### 8. Delete a page, and get it back
+
+1. The user runs `wiki delete old-notes`.
+2. SimpleWiki asks `Move "Old notes" (old-notes) to the trash? [y/N]`. The
+   user types `y`.
+3. SimpleWiki moves the file into the `trash` folder and prints where it is.
+4. Later, the user changes their mind. They run `wiki home` to find the wiki
+   folder, then move the file from `trash` back into `pages` and rename it.
 
 ---
 
-## 🌳 Phase 4: Sections Journeys
+## Phase 3: Web interface
 
-These flows introduce hierarchical organization.
+### 9. Start the web interface
 
-### 12. Organizing Content by Sections
-**Goal:** A user wants to group similar pages together logically.
-**Steps:**
-1.  User creates a new Section, e.g., "Nature", via the UI or CLI.
-2.  User creates a new page, "Garden Ideas".
-3.  User assigns "Garden Ideas" to the "Nature" Section during creation/editing.
-4.  The Navigation Panel changes to display the hierarchical structure (Sections > Pages).
-5.  User navigates to "Nature" and sees only pages related to Nature.
+1. The user runs `wiki serve`.
+2. SimpleWiki prints `On this computer: http://127.0.0.1:5000` and opens the
+   browser.
+3. The browser shows the page list.
+
+### 10. Use the wiki from a phone at home
+
+1. The user runs `wiki serve --lan`.
+2. SimpleWiki prints a network address, such as
+   `http://192.168.1.50:5000`, and a warning that anyone on the network can
+   read and change the wiki.
+3. On Windows, the firewall may ask for permission. The user allows
+   **Private networks** only.
+4. On their phone, connected to the same home Wi-Fi, the user opens the
+   address. The page content appears first; the "Pages" link jumps to the
+   page list.
+
+### 11. Read a page
+
+1. The user selects "Flowers and Trees" in the navigation panel.
+2. The browser opens `/page/flowers-and-trees` and shows the formatted text
+   and the page details: tags, summary, author, status and dates.
+3. If the page has problems, a warning box explains them and offers an
+   "Edit to fix" link.
+
+### 12. Add a page with tags
+
+1. The user selects **Add page**, types a title, some text and the tags
+   `garden, Trees, garden`.
+2. SimpleWiki saves the tags as `garden` and `Trees` (duplicates removed) and
+   shows the new page.
+
+### 13. Edit a page and its details
+
+1. The user selects **Edit** on a page.
+2. They change the text, add a summary and set the status to `published`.
+3. SimpleWiki saves and shows the page with "Saved."
+
+**If something goes wrong:** if the user had the same page open in two
+tabs and saved in the other tab first, SimpleWiki does not save. The form
+keeps the user's text and explains what happened.
+
+### 14. Search from the browser
+
+1. The user types "compost" into the header search box.
+2. SimpleWiki shows the same results as `wiki search compost`.
 
 ---
 
-## 🧠 Phase 5 & 6: Advanced Assistance & Views Journeys
+## Phase 4: Wiki links and attachments
 
-These flows leverage advanced features for power users.
+### 15. Link two pages
 
-### 13. AI-Assisted Content Creation (Phase 5)
-**Goal:** A user creates content and wants AI to assist in metadata generation.
-**Steps:**
-1.  User drafts a page title and content.
-2.  The AI agent analyzes the content and suggests relevant tags or a summary.
-3.  User accepts or modifies the AI suggestions.
+1. While editing "Garden Ideas", the user types `[[Composting]]`.
+2. In Reader Mode, this becomes a link to the "Composting" page.
+3. If no page has that title, the link is shown as a dead link, and
+   `wiki links --dead` lists it.
 
-### 14. Visualizing Relationships (Phase 6)
-**Goal:** A user wants to understand the overall structure and connections of their knowledge base.
-**Steps:**
-1.  User accesses the "Graph View".
-2.  The system renders a graph visualizing connections (Wiki Links) between pages.
+### 16. See what links here
+
+1. The user opens "Composting".
+2. A **Backlinks** list shows "Garden Ideas", because it links here.
+
+### 17. Add a photo
+
+1. While editing a page, the user uploads `photo.png`.
+2. SimpleWiki stores it in `attachments/<page-id>/photo.png` and adds a link
+   to it in the page body.
+3. Reader Mode shows the photo.
 
 ---
+
+## Phase 5: Sections
+
+### 18. Organise pages into sections
+
+1. The user creates a section called "Nature" (`wiki section add Nature` or
+   the web form). SimpleWiki creates `pages/nature/` and its
+   `_section.yaml`.
+2. The user adds a page called "Garden Ideas" in the Nature section. Its page
+   ID is `nature/garden-ideas`.
+3. The user moves the existing page "Composting" into Nature
+   (`wiki move composting nature`). Its page ID becomes
+   `nature/composting`. Links by title, such as `[[Composting]]`, still work.
+4. The navigation panel now groups pages under "Nature".
+
+---
+
+## Phase 6: Local AI assistance
+
+### 19. Get suggestions from a local AI
+
+1. The user installs Ollama, downloads a model and adds the server address
+   and model name to `config.yaml`.
+2. While editing a page, the user selects **Suggest tags**.
+3. SimpleWiki asks the local AI server and shows suggested tags.
+4. The user picks the tags they want. Nothing changes until they save.
+
+**If something goes wrong:** if the AI server is not running, SimpleWiki
+says so. Everything else keeps working.
+
+---
+
+## Phase 7: Alternative views
+
+### 20. Browse by tag
+
+1. The user opens the **Tags** view.
+2. SimpleWiki lists every tag with its pages. A page with two tags appears
+   under both.
+
+### 21. See how pages connect
+
+1. The user opens the **Graph** view.
+2. SimpleWiki draws the pages as points, with lines for the links between
+   them.
