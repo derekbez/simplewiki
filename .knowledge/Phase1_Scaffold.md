@@ -374,9 +374,11 @@ escape codes; a timestamp parsed by YAML as a date is accepted.
    `pages/<slug>.md` or `pages/<section>/<slug>.md`.
 3. `add(page)`: if the file exists, raise `DuplicatePageError`. Create the
    section folder if needed. Write the text **atomically**: write to a
-   temporary file in the same folder, then move it into place with
-   `os.replace`. Delete the temporary file if anything fails. Open files
-   with `encoding="utf-8"` and `newline="\n"`.
+   temporary file in the same folder, then publish it with `os.link`. This
+   requires a filesystem that supports hard links, such as NTFS. Unlike
+   `os.replace`, `os.link` refuses to overwrite a file created by another
+   command. Remove the temporary file after publishing or if writing fails.
+   Open files for writing with `encoding="utf-8"` and `newline="\n"`.
 4. `get(page_id)`: read the file with `text_to_page`. Raise
    `PageNotFoundError` if it does not exist.
 5. `read_source(page_id)`: return the file text exactly. Raise
@@ -428,7 +430,7 @@ remain after a successful add.
    uv run wiki add "Flowers and Trees" --content "Notes about flowers."
    uv run wiki view flowers-and-trees
    uv run wiki view FLOWERS-AND-TREES
-   uv run wiki add "Flowers & Trees"
+   uv run wiki add "Flowers-and-Trees"
    ```
 
    The last command must fail, because its slug is a duplicate.
