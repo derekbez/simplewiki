@@ -5,12 +5,15 @@ from datetime import UTC, date, datetime, time
 from frontmatter.default_handlers import YAMLHandler
 from yaml import YAMLError
 
-from simplewiki.domain.exceptions import InvalidTitleError
+from simplewiki.application.dtos import LoadedPage, PageProblem
 from simplewiki.domain.page import PageMeta, WikiPage
 from simplewiki.domain.page_id import PageId
 
 # The default handler consumes blank lines after the closing delimiter.
 YAML = YAMLHandler(fm_boundary=re.compile(r"^---[ \t]*(?:\r?\n|\Z)", re.MULTILINE))
+_KNOWN_FIELDS = frozenset(
+    {"title", "slug", "author", "created", "updated", "tags", "summary", "status"}
+)
 
 
 def page_to_text(
@@ -36,53 +39,138 @@ def page_to_text(
     return f"---\n{frontmatter}\n---{separator}{body}\n"
 
 
-def text_to_page(text: str, page_id: PageId) -> WikiPage:
-    try:
-        if not YAML.detect(text):
-            raise ValueError("the YAML frontmatter is missing")
-        try:
-            frontmatter, body = YAML.split(text)
-        except ValueError:
-            raise ValueError("the YAML frontmatter has no closing delimiter") from None
-        fields: object = YAML.load(frontmatter)
-        if not isinstance(fields, dict):
-            raise ValueError("the YAML frontmatter must contain named fields")
-        _text_field(fields, "slug")
-        raw_tags: object = fields.get("tags")
-        if not isinstance(raw_tags, list) or not all(
-            isinstance(tag, str) for tag in raw_tags
-        ):
-            raise ValueError('"tags" must be a list of text values')
-        meta = PageMeta(
-            title=_text_field(fields, "title"),
-            author=_text_field(fields, "author"),
-            created=_read_timestamp(fields.get("created"), "created"),
-            updated=_read_timestamp(fields.get("updated"), "updated"),
-            tags=tuple(raw_tags),
-            summary=_text_field(fields, "summary"),
-            status=_text_field(fields, "status"),
+def read_page_text(text: str, page_id: PageId, modified: datetime) -> LoadedPage:
+    fallback_time = _normalise_modified(modified)
+    parsed = _parse_frontmatter(text)
+    if parsed is None:
+        problem_code = (
+            "unreadable-frontmatter" if YAML.detect(text) else "no-frontmatter"
         )
-    except (ValueError, YAMLError, InvalidTitleError) as error:
-        raise ValueError(f'Cannot read page "{page_id}": {error}') from error
-    if body.endswith("\r\n"):
-        body = body[:-2]
+        normalised_body = text.replace("\r\n", "\n").replace("\r", "\n")
+        page = WikiPage(
+            page_id, _fallback_meta(page_id, fallback_time), normalised_body
+        )
+        return LoadedPage(page, (PageProblem(problem_code),))
+
+    fields, body = parsed
+    missing: list[str] = []
+
+    raw_title = fields.get("title")
+    if isinstance(raw_title, str) and raw_title.strip():
+        title = raw_title
     else:
-        body = body.removesuffix("\n")
-    return WikiPage(page_id, meta, body)
+        title = _fallback_title(page_id)
+        missing.append("title")
+
+    raw_author = fields.get("author")
+    if isinstance(raw_author, str):
+        author = raw_author
+    else:
+        author = ""
+        missing.append("author")
+
+    created = _try_read_timestamp(fields.get("created"))
+    if created is None:
+        created = fallback_time
+        missing.append("created")
+
+    updated = _try_read_timestamp(fields.get("updated"))
+    if updated is None:
+        updated = fallback_time
+        missing.append("updated")
+
+    raw_tags = fields.get("tags")
+    if isinstance(raw_tags, list) and all(isinstance(tag, str) for tag in raw_tags):
+        tags = tuple(raw_tags)
+    else:
+        tags = ()
+        missing.append("tags")
+
+    raw_summary = fields.get("summary")
+    if isinstance(raw_summary, str):
+        summary = raw_summary
+    else:
+        summary = ""
+        missing.append("summary")
+
+    raw_status = fields.get("status")
+    if isinstance(raw_status, str) and raw_status in {"draft", "published"}:
+        status = raw_status
+    else:
+        status = "draft"
+        missing.append("status")
+
+    problems: list[PageProblem] = []
+    if missing:
+        problems.append(PageProblem("missing-fields", ", ".join(missing)))
+    if fields.get("slug") != page_id.slug:
+        problems.append(PageProblem("slug-mismatch"))
+
+    body = body.replace("\r\n", "\n").replace("\r", "\n").removesuffix("\n")
+
+    meta = PageMeta(
+        title=title,
+        author=author,
+        created=created,
+        updated=updated,
+        tags=tags,
+        summary=summary,
+        status=status,
+    )
+    return LoadedPage(WikiPage(page_id, meta, body), tuple(problems))
 
 
-def _text_field(fields: Mapping[str, object], name: str) -> str:
-    value = fields.get(name)
-    if not isinstance(value, str):
-        raise ValueError(f'"{name}" must be text')
-    return value
+def read_extra_fields(text: str) -> dict[str, object]:
+    parsed = _parse_frontmatter(text)
+    if parsed is None:
+        return {}
+    fields, _ = parsed
+    return {name: value for name, value in fields.items() if name not in _KNOWN_FIELDS}
+
+
+def _parse_frontmatter(text: str) -> tuple[dict[str, object], str] | None:
+    if not YAML.detect(text):
+        return None
+    try:
+        frontmatter, body = YAML.split(text)
+    except ValueError:
+        return None
+    try:
+        fields: object = YAML.load(frontmatter)
+    except YAMLError:
+        return None
+    if not isinstance(fields, dict) or not all(isinstance(key, str) for key in fields):
+        return None
+    return fields, body
+
+
+def _fallback_title(page_id: PageId) -> str:
+    return page_id.slug.replace("-", " ").capitalize()
+
+
+def _fallback_meta(page_id: PageId, modified: datetime) -> PageMeta:
+    return PageMeta(
+        title=_fallback_title(page_id),
+        author="",
+        created=modified,
+        updated=modified,
+        tags=(),
+        summary="",
+        status="draft",
+    )
+
+
+def _normalise_modified(value: datetime) -> datetime:
+    if value.utcoffset() is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).replace(microsecond=0)
 
 
 def _format_timestamp(value: datetime) -> str:
     return value.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def _read_timestamp(value: object, name: str) -> datetime:
+def _try_read_timestamp(value: object) -> datetime | None:
     if isinstance(value, datetime):
         timestamp = value
     elif isinstance(value, date):
@@ -91,9 +179,9 @@ def _read_timestamp(value: object, name: str) -> datetime:
         try:
             timestamp = datetime.fromisoformat(value)
         except ValueError:
-            raise ValueError(f'"{name}" must be a valid timestamp') from None
+            return None
     else:
-        raise ValueError(f'"{name}" must be a timestamp')
+        return None
     if timestamp.utcoffset() is None:
         timestamp = timestamp.replace(tzinfo=UTC)
     return timestamp.astimezone(UTC)

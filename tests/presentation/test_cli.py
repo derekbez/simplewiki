@@ -1,8 +1,16 @@
+from datetime import timedelta
+from pathlib import Path
+
 import pytest
+from conftest import FakeClock, FakePageRepository
 from typer.testing import CliRunner
 
+from simplewiki.application.dtos import PageProblem, UnopenableFile
 from simplewiki.application.wiki_service import WikiService
+from simplewiki.domain.page import WikiPage
+from simplewiki.domain.page_id import PageId
 from simplewiki.presentation.cli.app import create_cli
+from simplewiki.presentation.cli.editor import EditorError
 
 runner = CliRunner()
 
@@ -62,3 +70,294 @@ def test_bad_usage_does_not_prepare_wiki(service: WikiService) -> None:
     assert result.exit_code == 2
     assert result.stdout == ""
     assert "Missing argument" in result.stderr
+
+
+def test_list_empty_wiki(service: WikiService) -> None:
+    result = runner.invoke(create_cli(service), ["list"])
+    assert result.exit_code == 0
+    assert result.stdout == "No pages found.\n"
+    assert result.stderr == ""
+
+
+def test_list_shows_warnings_unopenable_files_and_fix_note(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    composting = WikiPage.new("Composting", "Notes", clock.time, "nature")
+    flowers = WikiPage.new("Flowers and Trees", "Notes", clock.time)
+    garden = WikiPage.new("Garden ideas", "Plain text", clock.time, "nature")
+    repository.add(flowers)
+    repository.add(composting)
+    repository.add(garden)
+    repository.set_problems(composting.page_id, (PageProblem("slug-mismatch"),))
+    repository.set_problems(garden.page_id, (PageProblem("no-frontmatter"),))
+    repository.unopenable.extend(
+        [
+            UnopenableFile(
+                "My Notes.md", "invalid-name", 'Rename it to "my-notes.md".'
+            ),
+            UnopenableFile(
+                "a/b/page.md",
+                "too-deep",
+                "Pages can only be one folder deep. "
+                'Move it into "pages" or a section folder.',
+            ),
+        ]
+    )
+
+    result = runner.invoke(create_cli(service), ["list"])
+    assert result.exit_code == 0
+    assert result.stderr == ""
+    assert result.stdout == (
+        "Composting  (nature/composting)\n"
+        "    Warning: The slug in the frontmatter does not match the file name. "
+        "The file name is used.\n"
+        "Flowers and Trees  (flowers-and-trees)\n"
+        "Garden ideas  (nature/garden-ideas)\n"
+        "    Warning: This page has no frontmatter, so default values are shown.\n"
+        "\n"
+        "Files that cannot be opened:\n"
+        '    My Notes.md: Rename it to "my-notes.md".\n'
+        "    a/b/page.md: Pages can only be one folder deep. "
+        'Move it into "pages" or a section folder.\n'
+        "\n"
+        '2 pages have problems. To fix one, run "wiki edit <page-id>" and save it.\n'
+    )
+
+
+def test_list_singular_problem_note(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    page = WikiPage.new("Garden ideas", "Plain text", clock.time)
+    repository.add(page)
+    repository.set_problems(page.page_id, (PageProblem("no-frontmatter"),))
+
+    result = runner.invoke(create_cli(service), ["list"])
+    assert result.exit_code == 0
+    assert (
+        '1 page has problems. To fix it, run "wiki edit <page-id>" and save it.\n'
+        in result.stdout
+    )
+
+
+def test_view_prints_warnings_to_stderr_without_changing_stdout(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    page = WikiPage.new("Garden ideas", "Plain text", clock.time, "nature")
+    repository.add(page)
+    repository.set_problems(
+        page.page_id,
+        (PageProblem("missing-fields", "title, tags"), PageProblem("slug-mismatch")),
+    )
+
+    result = runner.invoke(create_cli(service), ["view", "nature/garden-ideas"])
+    assert result.exit_code == 0
+    assert result.stdout == "Garden ideas\nPlain text\n"
+    assert result.stderr == (
+        "Warning: Some frontmatter fields are missing or invalid: title, tags. "
+        "Default values are shown.\n"
+        "Warning: The slug in the frontmatter does not match the file name. "
+        "The file name is used.\n"
+    )
+
+
+def test_search_command(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    page = WikiPage.new(
+        "Garden Ideas", "Compost helps flowers grow.", clock.time, "nature"
+    )
+    repository.add(page)
+    repository.set_problems(page.page_id, (PageProblem("no-frontmatter"),))
+    service.add_page("Flowers and Trees", "Notes about flowers.")
+
+    found = runner.invoke(create_cli(service), ["search", "flowers"])
+    assert found.exit_code == 0
+    assert found.stderr == ""
+    assert found.stdout == (
+        "Flowers and Trees  (flowers-and-trees)\nGarden Ideas  (nature/garden-ideas)\n"
+    )
+
+    missing = runner.invoke(create_cli(service), ["search", "volcano"])
+    assert missing.exit_code == 0
+    assert missing.stderr == ""
+    assert missing.stdout == 'No pages match "volcano".\n'
+
+    empty = runner.invoke(create_cli(service), ["search", "   "])
+    assert empty.exit_code == 1
+    assert empty.stdout == ""
+    assert empty.stderr == "Type some text to search for.\n"
+
+
+def test_home_prints_path_without_preparing_wiki(
+    service: WikiService, tmp_path: Path
+) -> None:
+    def unexpected_prepare() -> None:
+        pytest.fail("wiki home should not create the wiki folder.")
+
+    wiki_home = tmp_path / "my-wiki"
+    cli = create_cli(service, wiki_home=wiki_home, prepare_wiki=unexpected_prepare)
+    result = runner.invoke(cli, ["home"])
+    assert result.exit_code == 0
+    assert result.stderr == ""
+    assert result.stdout == f"{wiki_home}\n"
+
+
+def test_edit_success_and_no_changes(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    service.add_page("Flowers", "Original body")
+    seen_text: list[str] = []
+
+    def fake_editor(text: str, _command: list[str]) -> str:
+        seen_text.append(text)
+        return "Edited body"
+
+    cli = create_cli(service, find_editor=lambda: ["fake"], run_editor=fake_editor)
+    clock.time += timedelta(minutes=1)
+    saved = runner.invoke(cli, ["edit", "flowers"])
+    assert saved.exit_code == 0
+    assert saved.stderr == ""
+    assert saved.stdout == 'Saved "Flowers" (flowers).\n'
+    assert seen_text == ["Original body"]
+    assert repository.get(PageId("flowers")).page.body == "Edited body"
+
+    unchanged_cli = create_cli(
+        service, find_editor=lambda: ["fake"], run_editor=lambda text, _cmd: text
+    )
+    unchanged = runner.invoke(unchanged_cli, ["edit", "flowers"])
+    assert unchanged.exit_code == 0
+    assert unchanged.stderr == ""
+    assert unchanged.stdout == "No changes made.\n"
+
+
+def test_edit_no_editor_and_editor_errors(service: WikiService) -> None:
+    service.add_page("Flowers", "Body")
+
+    no_editor_cli = create_cli(service, find_editor=lambda: None)
+    no_editor = runner.invoke(no_editor_cli, ["edit", "flowers"])
+    assert no_editor.exit_code == 1
+    assert no_editor.stdout == ""
+    assert no_editor.stderr == (
+        "No text editor is set up. Set the EDITOR environment variable, for example:\n"
+        '    PowerShell:  $env:EDITOR = "code --wait"\n'
+        "    macOS/Linux: export EDITOR=nano\n"
+    )
+
+    failing_cli = create_cli(
+        service, find_editor=lambda: ["fake"], run_editor=lambda _t, _c: None
+    )
+    failed = runner.invoke(failing_cli, ["edit", "flowers"])
+    assert failed.exit_code == 1
+    assert failed.stdout == ""
+    assert (
+        failed.stderr
+        == "The editor closed with an error, so the page was not changed.\n"
+    )
+
+    def missing_editor(_text: str, _command: list[str]) -> str | None:
+        raise EditorError('Could not find the text editor "missing-ed".')
+
+    missing_cli = create_cli(
+        service, find_editor=lambda: ["missing-ed"], run_editor=missing_editor
+    )
+    missing = runner.invoke(missing_cli, ["edit", "flowers"])
+    assert missing.exit_code == 1
+    assert 'Could not find the text editor "missing-ed".' in missing.stderr
+
+
+def test_edit_conflict_saves_rescue_copy(
+    service: WikiService,
+    repository: FakePageRepository,
+    clock: FakeClock,
+    tmp_path: Path,
+) -> None:
+    page_id = service.add_page("Flowers", "Original")
+    rescue_file = tmp_path / "rescue.md"
+
+    def conflicting_editor(_text: str, _command: list[str]) -> str:
+        clock.time += timedelta(minutes=1)
+        repository.update(
+            repository.get(page_id).page.with_body("Concurrent edit", clock.time)
+        )
+        return "My edited text"
+
+    def fake_rescue(text: str) -> Path:
+        rescue_file.write_text(text, encoding="utf-8")
+        return rescue_file
+
+    cli = create_cli(
+        service,
+        find_editor=lambda: ["fake"],
+        run_editor=conflicting_editor,
+        rescue_copy=fake_rescue,
+    )
+    result = runner.invoke(cli, ["edit", "flowers"])
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == (
+        "The page was changed by something else while you were editing, "
+        f"so your changes were not saved. Your text is in {rescue_file}.\n"
+    )
+    assert rescue_file.read_text(encoding="utf-8") == "My edited text"
+    assert repository.get(page_id).page.body == "Concurrent edit"
+
+
+def test_rename_command(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    repository.add(WikiPage.new("Composting", "Notes", clock.time, "nature"))
+    service.add_page("Existing", "Keep")
+
+    cli = create_cli(service)
+    renamed = runner.invoke(cli, ["rename", "nature/composting", "Home Composting"])
+    assert renamed.exit_code == 0
+    assert renamed.stderr == ""
+    assert renamed.stdout == (
+        'Renamed "Composting" (nature/composting) '
+        'to "Home Composting" (nature/home-composting).\n'
+    )
+
+    bad_title = runner.invoke(cli, ["rename", "existing", "!!!"])
+    assert bad_title.exit_code == 1
+    assert "cannot be used" in bad_title.stderr
+
+    service.add_page("Another", "Body")
+    duplicate = runner.invoke(cli, ["rename", "another", "Existing"])
+    assert duplicate.exit_code == 1
+    assert 'A page with the ID "existing" already exists.' in duplicate.stderr
+
+
+def test_delete_command_confirmation_and_yes_flag(
+    service: WikiService, repository: FakePageRepository
+) -> None:
+    service.add_page("Flowers", "Notes")
+    cli = create_cli(service)
+
+    cancelled = runner.invoke(cli, ["delete", "flowers"], input="n\n")
+    assert cancelled.exit_code == 0
+    assert cancelled.stderr == ""
+    assert cancelled.stdout == (
+        'Move "Flowers" (flowers) to the trash? [y/N] Nothing was deleted.\n'
+    )
+    assert repository.get(PageId("flowers")).page.meta.title == "Flowers"
+
+    other_input = runner.invoke(cli, ["delete", "flowers"], input="maybe\n")
+    assert other_input.exit_code == 0
+    assert "Nothing was deleted." in other_input.stdout
+
+    confirmed = runner.invoke(cli, ["delete", "flowers"], input="yes\n")
+    assert confirmed.exit_code == 0
+    assert confirmed.stderr == ""
+    assert (
+        'Moved "Flowers" (flowers) to ' in confirmed.stdout
+        and "To restore it, move the file back into the pages folder.\n"
+        in confirmed.stdout
+    )
+    assert repository.list_pages().pages == ()
+
+    service.add_page("Trees", "Notes")
+    skipped = runner.invoke(cli, ["delete", "trees", "--yes"])
+    assert skipped.exit_code == 0
+    assert "to the trash? [y/N]" not in skipped.stdout
+    assert 'Moved "Trees" (trees) to ' in skipped.stdout
+    assert repository.list_pages().pages == ()

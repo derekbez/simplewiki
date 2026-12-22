@@ -43,4 +43,35 @@ def test_entry_point_creates_and_prints_real_pages(tmp_path: Path) -> None:
     assert page.read_bytes() == original
 
     page.write_bytes(b"First line\r\nLast line without a newline")
-    assert run("view", "flowers-and-trees").stdout == page.read_bytes()
+    viewed_problem = run("view", "flowers-and-trees")
+    assert viewed_problem.returncode == 0
+    assert viewed_problem.stdout == page.read_bytes()
+    assert (
+        b"Warning: This page has no frontmatter, so default values are shown."
+        in viewed_problem.stderr
+    )
+
+    home = run("home")
+    assert home.returncode == 0
+    assert home.stdout.decode().strip() == str(wiki_home)
+
+    listed = run("list")
+    assert listed.returncode == 0
+    assert b"Flowers and trees  (flowers-and-trees)" in listed.stdout
+    assert b"1 page has problems." in listed.stdout
+
+    searched = run("search", "Last line")
+    assert searched.returncode == 0
+    assert searched.stdout.decode().splitlines() == [
+        "Flowers and trees  (flowers-and-trees)"
+    ]
+
+    renamed = run("rename", "flowers-and-trees", "Garden Notes")
+    assert renamed.returncode == 0
+    assert not page.exists()
+    assert (wiki_home / "pages" / "garden-notes.md").exists()
+
+    deleted = run("delete", "garden-notes", "--yes")
+    assert deleted.returncode == 0
+    assert not (wiki_home / "pages" / "garden-notes.md").exists()
+    assert len(list((wiki_home / "trash").glob("garden-notes--*.md"))) == 1
