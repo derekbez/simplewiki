@@ -62,7 +62,16 @@ this.
   on each start means forms that were open before a restart must be
   reloaded; that is acceptable.
 - Set `MAX_CONTENT_LENGTH` to limit the size of form submissions and, from
-  Phase 4, uploads.
+  Phase 4, uploads. Phase 3 sets both `MAX_CONTENT_LENGTH` and Flask's
+  `MAX_FORM_MEMORY_SIZE` to 1 MB, so a long page body is not rejected by
+  Flask's smaller default form limit.
+
+**How the forms use Flask-WTF.** Flask-WTF has no type information, and a
+form class based on its `FlaskForm` would fail strict mypy. So the web layer
+uses `CSRFProtect(app)` from Flask-WTF to protect every POST request, and
+plain `wtforms.Form` classes (which are typed) for the fields. Each form
+template adds the token with `csrf_token()`. A missing or expired token
+gives a 400 page that asks the user to reload and try again.
 
 Flask's built-in server is the only web server. Do not add a production web
 server, reverse proxy, containers or cloud hosting.
@@ -91,6 +100,7 @@ server, reverse proxy, containers or cloud hosting.
 | Formatter | Ruff | `uv run ruff format .` (to fix), `uv run ruff format --check .` (to check) |
 | Type checker | mypy, in strict mode | `uv run mypy` |
 | YAML type information | `types-PyYAML` | Used by mypy only |
+| WTForms type information | `types-WTForms` | Used by mypy only (from Phase 3) |
 
 Notes:
 
@@ -104,7 +114,8 @@ Notes:
   and `files = ["src", "tests"]`. If mypy reports that a library has no type
   information, first look for a `types-<name>` package; otherwise add a
   narrow `ignore_missing_imports` override for that one library and note it
-  here.
+  here. Flask-WTF has such an override (`flask_wtf`), because it has no
+  type information and no `types-` package.
 - **Coverage.** Use `uv run pytest --cov=simplewiki` when it is useful.
   There is no required coverage percentage.
 
@@ -140,9 +151,11 @@ content.
 
 - Use Git locally and GitHub to host the code
   (`https://github.com/derekbez/simplewiki`).
-- **One slice, one branch, one pull request.** Create a GitHub issue for each
-  slice in the phase documents, copying its "done when" checks into the
-  issue. Name the branch after it, for example `phase1/slice-1.3-slug`.
+- **Branches and pull requests.** Work in slices and keep each change easy
+  to review. Use either one branch and pull request per slice (for example
+  `phase1/slice-1.3-slug`) or one branch and pull request per phase with
+  focused commits (for example `phase3/web-ui`). Track each slice's "done
+  when" checks as you go.
 - **CI** (*continuous integration*) runs on GitHub Actions for every push and
   pull request. It runs on `ubuntu-latest` and `windows-latest`, with Python
   3.12 and the newest stable Python. Each run does the following:
@@ -168,7 +181,7 @@ content.
 | --- | --- | --- |
 | 1 | Typer, `python-frontmatter`, PyYAML | pytest, pytest-cov, Ruff, mypy, `types-PyYAML` |
 | 2 | — | — |
-| 3 | Flask, Mistune, Flask-WTF | — |
+| 3 | Flask, Mistune, Flask-WTF | `types-WTForms` |
 | 4 | — (uploads use Flask) | — |
 | 5 | — | — |
 | 6 | `openai` | — |

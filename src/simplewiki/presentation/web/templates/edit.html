@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import form_field, csrf_field, error_box, problem_box %}
+{% block title %}Edit {{ loaded.page.meta.title }}{% endblock %}
+{% block content %}
+  <h1>Edit “{{ loaded.page.meta.title }}”</h1>
+  {{ problem_box(loaded.problems, current_page_id, editing=True) }}
+  {{ error_box(error) }}
+  <form method="post" action="{{ url_for('wiki.edit_page', page_id=current_page_id) }}">
+    {{ csrf_field() }}
+    {{ form.expected_updated() }}
+    {{ form_field(form.body, rows=20) }}
+    {{ form_field(form.tags, placeholder="for example: garden, trees") }}
+    {{ form_field(form.summary) }}
+    {{ form_field(form.author) }}
+    {{ form_field(form.status) }}
+    <p class="hint">To change the title, use <a href="{{ url_for('wiki.rename_page', page_id=current_page_id) }}">Rename</a>.</p>
+    <button type="submit">Save</button>
+    <a href="{{ url_for('wiki.read_page', page_id=current_page_id) }}">Cancel</a>
+  </form>
+{% endblock %}

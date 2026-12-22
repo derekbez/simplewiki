@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import problem_box %}
+{% block title %}{{ loaded.page.meta.title }}{% endblock %}
+{% block content %}
+  {% set meta = loaded.page.meta %}
+  {{ problem_box(loaded.problems, current_page_id) }}
+
+  <h1>{{ meta.title }}</h1>
+
+  <div class="actions">
+    <a class="button" href="{{ url_for('wiki.edit_page', page_id=current_page_id) }}">Edit</a>
+    <a class="button" href="{{ url_for('wiki.rename_page', page_id=current_page_id) }}">Rename</a>
+    <a class="button" href="{{ url_for('wiki.confirm_delete', page_id=current_page_id) }}">Delete</a>
+  </div>
+
+  {# The renderer escapes raw HTML in the page, so this output is safe. #}
+  <article class="page-body">{{ body_html | safe }}</article>
+
+  <dl class="page-details">
+    <dt>Tags</dt><dd>{{ meta.tags | join(", ") if meta.tags else "None" }}</dd>
+    <dt>Summary</dt><dd>{{ meta.summary or "None" }}</dd>
+    <dt>Author</dt><dd>{{ meta.author or "None" }}</dd>
+    <dt>Status</dt><dd>{{ meta.status | capitalize }}</dd>
+    <dt>Created</dt><dd>{{ meta.created | page_time }}</dd>
+    <dt>Updated</dt><dd>{{ meta.updated | page_time }}</dd>
+  </dl>
+{% endblock %}

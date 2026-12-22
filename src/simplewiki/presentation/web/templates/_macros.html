@@ -1,0 +1,33 @@
+{% macro form_field(field) %}
+  <div class="field">
+    {{ field.label }}
+    {{ field(**kwargs) }}
+    {% for error in field.errors %}
+      <p class="field-error">{{ error }}</p>
+    {% endfor %}
+  </div>
+{% endmacro %}
+
+{% macro csrf_field() %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% endmacro %}
+
+{% macro error_box(error) %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% endmacro %}
+
+{% macro problem_box(problems, page_id, editing=False) %}
+  {% if problems %}
+  <div class="warning" role="alert">
+    <p><strong>This page needs fixing.</strong></p>
+    <ul>
+      {% for problem in problems %}<li>{{ problem.message }}</li>{% endfor %}
+    </ul>
+    {% if editing %}
+      <p>Saving this page will fix these problems.</p>
+    {% else %}
+      <p><a href="{{ url_for('wiki.edit_page', page_id=page_id) }}">Edit to fix</a></p>
+    {% endif %}
+  </div>
+  {% endif %}
+{% endmacro %}

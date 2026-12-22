@@ -26,6 +26,11 @@ class PageMeta:
         if self.status not in {"draft", "published"}:
             raise ValueError('The page status must be "draft" or "published".')
 
+    def with_details(
+        self, *, tags: tuple[str, ...], summary: str, author: str, status: str
+    ) -> PageMeta:
+        return replace(self, tags=tags, summary=summary, author=author, status=status)
+
 
 @dataclass(frozen=True)
 class WikiPage:
@@ -35,15 +40,24 @@ class WikiPage:
 
     @classmethod
     def new(
-        cls, title: str, body: str, now: datetime, section: str | None = None
+        cls,
+        title: str,
+        body: str,
+        now: datetime,
+        section: str | None = None,
+        tags: tuple[str, ...] = (),
     ) -> WikiPage:
         page_id = PageId(generate_slug(title), section)
         timestamp = now.replace(microsecond=0)
-        meta = PageMeta(title.strip(), "", timestamp, timestamp, (), "", "draft")
+        meta = PageMeta(title.strip(), "", timestamp, timestamp, tags, "", "draft")
         return cls(page_id, meta, body)
 
     def with_body(self, body: str, now: datetime) -> WikiPage:
-        meta = replace(self.meta, updated=now.replace(microsecond=0))
+        return self.edited(body, self.meta, now)
+
+    def edited(self, body: str, meta: PageMeta, now: datetime) -> WikiPage:
+        """Return a copy with a new body and metadata, saved at ``now``."""
+        meta = replace(meta, updated=now.replace(microsecond=0))
         return replace(self, meta=meta, body=body)
 
     def renamed(self, new_title: str, now: datetime) -> WikiPage:

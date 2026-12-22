@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_macros.html" import form_field, csrf_field, error_box %}
+{% block title %}Rename {{ loaded.page.meta.title }}{% endblock %}
+{% block content %}
+  <h1>Rename “{{ loaded.page.meta.title }}”</h1>
+  <p>The page's address changes to match the new title.</p>
+  {{ error_box(error) }}
+  <form method="post" action="{{ url_for('wiki.rename_page', page_id=current_page_id) }}">
+    {{ csrf_field() }}
+    {{ form_field(form.title, autofocus=True) }}
+    <button type="submit">Rename</button>
+    <a href="{{ url_for('wiki.read_page', page_id=current_page_id) }}">Cancel</a>
+  </form>
+{% endblock %}

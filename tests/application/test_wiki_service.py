@@ -1,6 +1,7 @@
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import FakeClock, FakePageRepository
@@ -35,6 +36,13 @@ def test_add_uses_clock_and_stores_page(
         clock.time,
     )
     assert loaded.page.body == "Notes"
+
+
+def test_add_normalises_tags(
+    service: WikiService, repository: FakePageRepository
+) -> None:
+    page_id = service.add_page("Notes", tags=["Garden", " garden", "", "Trees"])
+    assert repository.get(page_id).page.meta.tags == ("Garden", "Trees")
 
 
 def test_duplicate_leaves_first_page_unchanged(
@@ -176,6 +184,85 @@ def test_update_page_repairs_problem_page_even_when_body_is_unchanged(
     loaded = repository.get(page_id)
     assert loaded.problems == ()
     assert loaded.page.meta.updated == clock.time
+
+
+def test_update_page_changes_metadata_and_keeps_other_fields(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    page_id = service.add_page("Notes", "Original", tags=["Old"])
+    created = clock.time
+    clock.time += timedelta(hours=1)
+
+    result = service.update_page(
+        "notes",
+        "Original",
+        created,
+        tags=[" Garden", "GARDEN", "Trees"],
+        summary="About notes",
+        author="Sam",
+        status="published",
+    )
+    assert result is SaveResult.SAVED
+    meta = repository.get(page_id).page.meta
+    assert (meta.tags, meta.summary, meta.author, meta.status) == (
+        ("Garden", "Trees"),
+        "About notes",
+        "Sam",
+        "published",
+    )
+    assert (meta.title, meta.created, meta.updated) == ("Notes", created, clock.time)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"tags": ["New"]},
+        {"summary": "New"},
+        {"author": "New"},
+        {"status": "published"},
+    ],
+)
+def test_update_page_saves_when_only_one_metadata_field_changes(
+    service: WikiService, clock: FakeClock, change: dict[str, Any]
+) -> None:
+    service.add_page("Notes", "Original")
+    assert service.update_page("notes", "Original", clock.time, **change) is (
+        SaveResult.SAVED
+    )
+
+
+def test_update_page_keeps_metadata_that_is_not_passed(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    page_id = service.add_page("Notes", "Original", tags=["Garden"])
+    service.update_page("notes", "Original", clock.time, author="Sam")
+    clock.time += timedelta(hours=1)
+    updated = repository.get(page_id).page.meta.updated
+
+    result = service.update_page("notes", "Changed", updated)
+    assert result is SaveResult.SAVED
+    meta = repository.get(page_id).page.meta
+    assert (meta.tags, meta.author) == (("Garden",), "Sam")
+
+
+def test_update_page_with_identical_metadata_is_unchanged(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    page_id = service.add_page("Notes", "Original", tags=["Garden"])
+    created = clock.time
+    clock.time += timedelta(hours=1)
+
+    result = service.update_page(
+        "notes",
+        "Original",
+        created,
+        tags=["Garden ", ""],
+        summary="",
+        author="",
+        status="draft",
+    )
+    assert result is SaveResult.UNCHANGED
+    assert repository.get(page_id).page.meta.updated == created
 
 
 def test_update_page_raises_when_page_changed_elsewhere(

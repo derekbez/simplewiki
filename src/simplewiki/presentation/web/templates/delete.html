@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_field %}
+{% block title %}Delete {{ loaded.page.meta.title }}{% endblock %}
+{% block content %}
+  <h1>Move “{{ loaded.page.meta.title }}” to the trash?</h1>
+  <p>The file is moved to the trash folder in your wiki folder. You can move it back later.</p>
+  <form method="post" action="{{ url_for('wiki.delete_page', page_id=current_page_id) }}">
+    {{ csrf_field() }}
+    <button type="submit">Delete</button>
+    <a href="{{ url_for('wiki.read_page', page_id=current_page_id) }}">Cancel</a>
+  </form>
+{% endblock %}

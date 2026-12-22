@@ -14,7 +14,15 @@ ALLOWED_LAYERS = {
     "presentation": {"domain", "application", "presentation"},
 }
 DOMAIN_TYPES = {"page", "page_id", "exceptions"}
-RUNTIME_LIBRARIES = {"frontmatter", "typer", "yaml"}
+RUNTIME_LIBRARIES = {
+    "flask",
+    "flask_wtf",
+    "frontmatter",
+    "mistune",
+    "typer",
+    "wtforms",
+    "yaml",
+}
 
 
 def imported_names(

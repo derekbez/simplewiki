@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+  <h1>{{ heading }}</h1>
+  <p>{{ message }}</p>
+  {% if show_search %}
+    <form class="search-form" action="{{ url_for('wiki.search') }}" method="get" role="search">
+      <label for="not-found-search">Search for a page</label>
+      <input id="not-found-search" type="search" name="q">
+      <button type="submit">Search</button>
+    </form>
+  {% endif %}
+  <p><a href="{{ url_for('wiki.home') }}">Go to the home page</a></p>
+{% endblock %}

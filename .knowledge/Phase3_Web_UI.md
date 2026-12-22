@@ -21,8 +21,9 @@ a clear warning. There are no user accounts, passwords or HTTPS.
 - Read [TECH_STACK.md section 2.1](./TECH_STACK.md#21-required-settings-for-safety)
   (required safety settings) and
   [section 3](./TECH_STACK.md#3-user-interface-rules) (user interface rules).
-- Same working method: one issue, branch and pull request per slice; all
-  four checks pass.
+- Same working method: work in slice order using either slice-level
+  branches or a phase branch (such as `phase3/web-ui`) with focused
+  commits; all four checks pass.
 
 ## Web addresses
 
@@ -77,8 +78,8 @@ empty wiki message. Tests never start a real server.
 
 **Done when:**
 
-- [ ] `GET /` lists pages in the same order as `wiki list`.
-- [ ] The architecture test passes.
+- [x] `GET /` lists pages in the same order as `wiki list`.
+- [x] The architecture test passes.
 
 ## Slice 3.2 – `wiki serve`
 
@@ -140,11 +141,11 @@ a server.
 
 **Done when:**
 
-- [ ] `wiki serve` is reachable at `http://127.0.0.1:5000` and **not** from
+- [x] `wiki serve` is reachable at `http://127.0.0.1:5000` and **not** from
       another device.
 - [ ] `wiki serve --lan` is reachable from another device on the network and
       prints the warning.
-- [ ] Debug mode and the reloader are off.
+- [x] Debug mode and the reloader are off.
 
 ## Slice 3.3 – Layout and navigation
 
@@ -187,7 +188,7 @@ addresses; problem pages show "(needs fixing)".
 
 **Done when:**
 
-- [ ] On a phone-sized screen (for example 375 pixels wide), content shows
+- [x] On a phone-sized screen (for example 375 pixels wide), content shows
       first, every page is reachable, and nothing needs sideways scrolling.
 
 ## Slice 3.4 – Reader Mode
@@ -219,8 +220,8 @@ rendered as a working link; mixed-case IDs redirect; an unknown page returns
 
 **Done when:**
 
-- [ ] Pages render correctly and raw HTML is always escaped.
-- [ ] Unknown pages return a friendly 404 page.
+- [x] Pages render correctly and raw HTML is always escaped.
+- [x] Unknown pages return a friendly 404 page.
 
 ## Slice 3.5 – Search
 
@@ -239,7 +240,7 @@ rendered as a working link; mixed-case IDs redirect; an unknown page returns
 
 **Done when:**
 
-- [ ] Web search gives exactly the same results, in the same order, as
+- [x] Web search gives exactly the same results, in the same order, as
       `wiki search`.
 
 ## Slice 3.6 – Add a page
@@ -271,8 +272,8 @@ one test with it turned on.
 
 **Done when:**
 
-- [ ] Pages can be added with tags, and tags are normalised as specified.
-- [ ] Invalid or unprotected submissions create nothing and show a clear
+- [x] Pages can be added with tags, and tags are normalised as specified.
+- [x] Invalid or unprotected submissions create nothing and show a clear
       message.
 
 ## Slice 3.7 – Edit a page
@@ -308,9 +309,9 @@ changes nothing; saving repairs a problem page; CSRF is required.
 
 **Done when:**
 
-- [ ] Body, tags, summary, author and status can be edited; everything else
+- [x] Body, tags, summary, author and status can be edited; everything else
       is kept.
-- [ ] Two browser tabs cannot silently overwrite each other's changes.
+- [x] Two browser tabs cannot silently overwrite each other's changes.
 
 ## Slice 3.8 – Rename and delete
 
@@ -331,7 +332,7 @@ request never deletes anything; CSRF is required for both.
 
 **Done when:**
 
-- [ ] Rename and delete behave exactly like the command-line versions.
+- [x] Rename and delete behave exactly like the command-line versions.
 
 ## Slice 3.9 – Error pages
 
@@ -354,7 +355,7 @@ page contains no traceback text.
 
 **Done when:**
 
-- [ ] Every error shows a friendly page with the correct status code.
+- [x] Every error shows a friendly page with the correct status code.
 
 ## Slice 3.10 – Update the documentation
 
