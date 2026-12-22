@@ -2,7 +2,7 @@ import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Never
+from typing import TYPE_CHECKING, Annotated, Never
 
 import typer
 
@@ -16,12 +16,24 @@ from simplewiki.domain.exceptions import (
     PageNotFoundError,
 )
 
+from ..web.server import PortInUseError, find_network_address, run_server
 from .editor import EditorError, edit_text, find_editor_command, save_rescue_copy
+
+if TYPE_CHECKING:
+    from flask import Flask
+
+ServerRunner = Callable[["Flask", str, int, bool, Callable[[], None]], None]
 
 _NO_EDITOR_MESSAGE = (
     "No text editor is set up. Set the EDITOR environment variable, for example:\n"
     '    PowerShell:  $env:EDITOR = "code --wait"\n'
     "    macOS/Linux: export EDITOR=nano"
+)
+_LAN_WARNING = (
+    "WARNING: Anyone on your network can read and change this wiki. "
+    "There is no password.\n"
+    "Only use --lan on a network you trust, such as your home network.\n"
+    "Never forward this port to the internet."
 )
 
 
@@ -33,6 +45,9 @@ def create_cli(
     find_editor: Callable[[], list[str] | None] | None = None,
     run_editor: Callable[[str, list[str]], str | None] | None = None,
     rescue_copy: Callable[[str], Path] | None = None,
+    create_web_app: Callable[[], "Flask"] | None = None,
+    run_web_server: ServerRunner = run_server,
+    find_lan_address: Callable[[], str | None] = find_network_address,
 ) -> typer.Typer:
     app = typer.Typer(no_args_is_help=True)
     resolve_editor = (
@@ -275,6 +290,54 @@ def create_cli(
             f'Moved "{loaded.page.meta.title}" ({loaded.page.page_id}) '
             f"to {trash_path}. To restore it, move the file back into the pages folder."
         )
+
+    @app.command()
+    def serve(
+        lan: Annotated[
+            bool,
+            typer.Option(
+                "--lan", help="Let other devices on your network use the wiki."
+            ),
+        ] = False,
+        port: Annotated[
+            int, typer.Option(min=1, max=65535, help="The port to listen on.")
+        ] = 5000,
+        no_browser: Annotated[
+            bool,
+            typer.Option("--no-browser", help="Do not open a web browser."),
+        ] = False,
+    ) -> None:
+        """Start the web interface."""
+        if create_web_app is None:
+            _fail("The web interface is not configured.")
+        try:
+            if prepare_wiki is not None:
+                prepare_wiki()
+        except OSError as error:
+            _fail(f"Could not open the wiki folder: {error}")
+
+        host = "0.0.0.0" if lan else "127.0.0.1"
+
+        def announce() -> None:
+            lines = [
+                "SimpleWiki is running.",
+                "",
+                f"    On this computer: http://127.0.0.1:{port}",
+            ]
+            if lan:
+                address = find_lan_address()
+                where = f"http://{address}:{port}" if address else "address not found"
+                lines += [f"    On your network:  {where}", "", _LAN_WARNING]
+            lines += ["", "Press Ctrl+C to stop the server."]
+            typer.echo("\n".join(lines))
+
+        try:
+            run_web_server(create_web_app(), host, port, not no_browser, announce)
+        except PortInUseError:
+            _fail(f"Port {port} is already in use. Try: wiki serve --port {port + 1}")
+        except KeyboardInterrupt:
+            pass
+        typer.echo("Server stopped.")
 
     return app
 
