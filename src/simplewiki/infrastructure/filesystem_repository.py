@@ -25,6 +25,9 @@ from .page_file_format import page_to_text, read_extra_fields, read_page_text
 _TOO_DEEP_SUGGESTION = (
     'Pages can only be one folder deep. Move it into "pages" or a section folder.'
 )
+_NOT_UTF8_SUGGESTION = (
+    "The file is not valid UTF-8. Open it in a text editor and save it as UTF-8."
+)
 
 
 class FilesystemPageRepository:
@@ -61,7 +64,11 @@ class FilesystemPageRepository:
             if isinstance(classified, UnopenableFile):
                 unopenable.append(classified)
                 continue
-            loaded = self._read_page(path, classified)
+            try:
+                loaded = self._read_page(path, classified)
+            except UnicodeDecodeError:
+                unopenable.append(self._not_utf8(path))
+                continue
             pages.append(
                 PageSummary(
                     loaded.page.page_id, loaded.page.meta.title, loaded.problems
@@ -76,7 +83,10 @@ class FilesystemPageRepository:
             classified = self._classify_path(path)
             if isinstance(classified, UnopenableFile):
                 continue
-            loaded = self._read_page(path, classified)
+            try:
+                loaded = self._read_page(path, classified)
+            except UnicodeDecodeError:
+                continue
             page = loaded.page
             if needle in page.meta.title.casefold() or needle in page.body.casefold():
                 matches.append(
@@ -141,6 +151,10 @@ class FilesystemPageRepository:
         except FileNotFoundError:
             raise PageNotFoundError(page_id) from None
         return read_page_text(text, page_id, modified)
+
+    def _not_utf8(self, path: Path) -> UnopenableFile:
+        relative_text = "/".join(path.relative_to(self._pages_folder).parts)
+        return UnopenableFile(relative_text, "not-utf8", _NOT_UTF8_SUGGESTION)
 
     def _iter_markdown_files(self) -> Iterator[Path]:
         if not self._pages_folder.is_dir():

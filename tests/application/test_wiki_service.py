@@ -151,6 +151,18 @@ def test_update_page_returns_unchanged_for_clean_page_with_same_body(
     assert repository.get(page_id).page.meta.updated == created
 
 
+def test_update_page_ignores_a_trailing_newline_added_by_the_editor(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    page_id = service.add_page("Notes", "Original")
+    created = clock.time
+    clock.time += timedelta(hours=1)
+
+    result = service.update_page("notes", "Original\n", created)
+    assert result is SaveResult.UNCHANGED
+    assert repository.get(page_id).page.meta.updated == created
+
+
 def test_update_page_repairs_problem_page_even_when_body_is_unchanged(
     service: WikiService, repository: FakePageRepository, clock: FakeClock
 ) -> None:

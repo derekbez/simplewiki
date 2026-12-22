@@ -161,6 +161,33 @@ def test_search_checks_title_and_body_only_and_skips_unopenable(
     assert [str(item.page_id) for item in fallback_matches] == ["garden-ideas"]
 
 
+def test_files_that_are_not_utf8_are_reported_and_skipped_by_search(
+    tmp_path: Path,
+) -> None:
+    pages = tmp_path / "pages"
+    repository = FilesystemPageRepository(pages, tmp_path / "trash")
+    repository.add(WikiPage.new("Flowers", "Sunlight", NOW))
+    repository.add(WikiPage.new("Composting", "Sunlight", NOW, "nature"))
+    (pages / "bad.md").write_bytes(b"\xff\xfeSunlight")
+    (pages / "nature" / "worse.md").write_bytes(b"Sunlight \xe9")
+
+    listing = repository.list_pages()
+    assert {str(summary.page_id) for summary in listing.pages} == {
+        "flowers",
+        "nature/composting",
+    }
+    suggestion = (
+        "The file is not valid UTF-8. Open it in a text editor and save it as UTF-8."
+    )
+    assert set(listing.unopenable) == {
+        UnopenableFile("bad.md", "not-utf8", suggestion),
+        UnopenableFile("nature/worse.md", "not-utf8", suggestion),
+    }
+
+    matches = repository.search("sunlight")
+    assert {str(item.page_id) for item in matches} == {"flowers", "nature/composting"}
+
+
 def test_update_keeps_unknown_fields_and_repairs_problem_pages(
     tmp_path: Path,
 ) -> None:

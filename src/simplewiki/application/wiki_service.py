@@ -44,7 +44,9 @@ class WikiService:
         loaded = self._repository.get(parsed_id)
         if loaded.page.meta.updated != expected_updated:
             raise PageChangedError(parsed_id)
-        if body == loaded.page.body and not loaded.problems:
+        # Editors often add a final newline, which is not a real change.
+        same_body = body.rstrip("\n") == loaded.page.body.rstrip("\n")
+        if same_body and not loaded.problems:
             return SaveResult.UNCHANGED
         updated_page = loaded.page.with_body(body, self._clock.now())
         self._repository.update(updated_page)
