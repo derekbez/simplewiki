@@ -322,8 +322,9 @@ failure, no editor configured and a conflict.
 
 1. Add `move(old_id: PageId, page: WikiPage) -> None` to the port, the fake
    and the filesystem repository. The filesystem version raises
-   `DuplicatePageError` if the new file exists, writes the new file
-   atomically (keeping unknown fields), then deletes the old file.
+   `DuplicatePageError` if the new file exists. When the path changes,
+   publish the new file with the same atomic, no-overwrite operation as
+   Phase 1 (keeping unknown fields), then delete the old file.
 2. Add `WikiService.rename_page(page_id: str, new_title: str) -> PageId`:
    - build the new slug from the new title. The section stays the same;
    - if the slug is unchanged (for example only the capital letters changed),

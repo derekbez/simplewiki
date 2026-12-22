@@ -9,10 +9,11 @@ editor, with or without SimpleWiki.
 
 ## Project status
 
-Detailed plans for Phases 1 to 3 and draft plans for Phases 4 to 7 are
-written. **The application has not been built yet**, so there is no `wiki`
-command to install or run. The next step is [Phase 1: Scaffold](./.knowledge/Phase1_Scaffold.md), starting with
-Slice 1.1.
+The Phase 1 scaffold is in place. You can use `wiki add` to create a note
+and `wiki view` to read its Markdown source. Listing, searching, editing,
+renaming, deleting and page warnings are planned for
+[Phase 2: Command line](./.knowledge/Phase2_CLI.md). The web interface
+comes later.
 
 ## Core principles
 
@@ -53,7 +54,7 @@ starting that phase.
 
 ## Roadmap
 
-- [ ] **Phase 1: Scaffold.** Project setup, automated checks, and
+- [x] **Phase 1: Scaffold.** Project setup, automated checks, and
   `wiki add` and `wiki view` working end to end.
 - [ ] **Phase 2: Command line.** List (with warnings), search, edit, rename,
   delete and home.
@@ -75,8 +76,6 @@ Phase 2, `wiki home` prints the location.
 
 ## Getting started (for contributors)
 
-These commands will work once Phase 1, Slice 1.1 is complete.
-
 1. Install [Git](https://git-scm.com/), [VS Code](https://code.visualstudio.com/)
    and [uv](https://docs.astral.sh/uv/getting-started/installation/). On
    Windows you can install uv with `winget install --id=astral-sh.uv -e`.
@@ -97,6 +96,26 @@ These commands will work once Phase 1, Slice 1.1 is complete.
    uv run ruff format --check .
    uv run mypy
    ```
+
+5. To try the commands without using your own wiki, set a temporary wiki
+   folder. In PowerShell, run:
+
+   ```powershell
+   $env:SIMPLEWIKI_HOME = Join-Path ([System.IO.Path]::GetTempPath()) "simplewiki-$([guid]::NewGuid())"
+   ```
+
+   In bash or zsh, run `export SIMPLEWIKI_HOME="$(mktemp -d)/wiki"`.
+   Then run:
+
+   ```text
+   uv run wiki add "Flowers and Trees" --content "Notes about flowers."
+   uv run wiki view flowers-and-trees
+   ```
+
+   `wiki view` prints the complete Markdown file, including its YAML
+   frontmatter. When you have finished, unset `SIMPLEWIKI_HOME` before
+   using your own wiki (`Remove-Item Env:\SIMPLEWIKI_HOME` in PowerShell,
+   or `unset SIMPLEWIKI_HOME` in bash or zsh).
 
 See [TECH_STACK.md](./.knowledge/TECH_STACK.md#8-commands-contributors-need)
 for more detail, and for how to install SimpleWiki for everyday use.
