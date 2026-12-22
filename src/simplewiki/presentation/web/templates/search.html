@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Search{% endblock %}
+{% block content %}
+  <h1>Search</h1>
+  {% if message %}
+    <p>{{ message }}</p>
+  {% endif %}
+  {% if matches %}
+    <ul class="page-list">
+    {% for page in matches %}
+      <li>
+        <a href="{{ url_for('wiki.read_page', page_id=page.page_id | string) }}">{{ page.title }}</a>
+        <span class="page-id">({{ page.page_id }})</span>
+      </li>
+    {% endfor %}
+    </ul>
+  {% endif %}
+{% endblock %}

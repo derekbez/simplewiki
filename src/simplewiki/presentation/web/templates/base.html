@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} – SimpleWiki</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="site-header">
+    <a class="site-name" href="{{ url_for('wiki.home') }}">SimpleWiki</a>
+    <a href="{{ url_for('wiki.new_page') }}">+ Add page</a>
+    {% if nav_pages is not none %}<a class="pages-link" href="#pages">Pages</a>{% endif %}
+    <form class="search-form" action="{{ url_for('wiki.search') }}" method="get" role="search">
+      <label class="visually-hidden" for="search-box">Search pages</label>
+      <input id="search-box" type="search" name="q" value="{{ search_query | default('') }}">
+      <button type="submit">Search</button>
+    </form>
+  </header>
+
+  <div class="layout">
+    <main id="content">
+      {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+          <p class="message" role="status">{{ message }}</p>
+        {% endfor %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+
+    {% if nav_pages is not none %}
+    <nav id="pages" aria-label="Pages">
+      <h2>Pages</h2>
+      {% if nav_pages %}
+        <ul>
+        {% for page in nav_pages %}
+          {% set page_id = page.page_id | string %}
+          <li>
+            <a href="{{ url_for('wiki.read_page', page_id=page_id) }}"
+               {% if page_id == current_page_id %}aria-current="page"{% endif %}>{{ page.title }}</a>
+            {% if page.problems %}<span class="needs-fixing">(needs fixing)</span>{% endif %}
+          </li>
+        {% endfor %}
+        </ul>
+      {% else %}
+        <p>No pages yet.</p>
+      {% endif %}
+    </nav>
+    {% endif %}
+  </div>
+</body>
+</html>

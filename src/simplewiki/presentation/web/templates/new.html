@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_macros.html" import form_field, csrf_field, error_box %}
+{% block title %}Add a page{% endblock %}
+{% block content %}
+  <h1>Add a page</h1>
+  {{ error_box(error) }}
+  <form method="post" action="{{ url_for('wiki.new_page') }}">
+    {{ csrf_field() }}
+    {{ form_field(form.title, autofocus=True) }}
+    {{ form_field(form.body, rows=15) }}
+    {{ form_field(form.tags, placeholder="for example: garden, trees") }}
+    <button type="submit">Add page</button>
+    <a href="{{ url_for('wiki.home') }}">Cancel</a>
+  </form>
+{% endblock %}

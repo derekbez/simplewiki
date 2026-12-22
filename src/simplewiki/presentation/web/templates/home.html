@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+  <h1>Pages</h1>
+  {% if listing.pages %}
+    <ul class="page-list">
+    {% for page in listing.pages %}
+      <li>
+        <a href="{{ url_for('wiki.read_page', page_id=page.page_id | string) }}">{{ page.title }}</a>
+        <span class="page-id">({{ page.page_id }})</span>
+        {% if page.problems %}<span class="needs-fixing">(needs fixing)</span>{% endif %}
+      </li>
+    {% endfor %}
+    </ul>
+  {% else %}
+    <p>Your wiki has no pages yet. <a href="{{ url_for('wiki.new_page') }}">Add a page</a>.</p>
+  {% endif %}
+
+  {% if listing.unopenable %}
+    <div class="warning">
+      <h2>Files that cannot be opened</h2>
+      <ul>
+      {% for item in listing.unopenable %}
+        <li><code>{{ item.path }}</code>: {{ item.suggestion }}</li>
+      {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+{% endblock %}
