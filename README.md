@@ -9,11 +9,12 @@ editor, with or without SimpleWiki.
 
 ## Project status
 
-Phase 1 and Phase 2 are complete. The `wiki` command line is ready for
-everyday note-taking: you can add, view, list, search, edit, rename and
-delete pages, and SimpleWiki warns about broken or hand-edited files rather
-than crashing. The local web interface is planned for
-[Phase 3: Web interface](./.knowledge/Phase3_Web_UI.md).
+Phases 1 to 3 are complete. You can add, view, list, search, edit, rename
+and delete pages from the `wiki` command line or from a web browser with
+`wiki serve`. SimpleWiki warns about broken or hand-edited files rather
+than crashing. The next phase is
+[Phase 4: Wiki links and attachments](./.knowledge/Phase4_Links_Attachments.md),
+which is still a draft.
 
 ## Core principles
 
@@ -58,7 +59,7 @@ starting that phase.
   `wiki add` and `wiki view` working end to end.
 - [x] **Phase 2: Command line.** List (with warnings), search, edit, rename,
   delete and home.
-- [ ] **Phase 3: Web interface.** A local browser interface, with optional
+- [x] **Phase 3: Web interface.** A local browser interface, with optional
   home network access.
 - [ ] **Phase 4: Wiki links and attachments.** Links, backlinks, dead links,
   attachments and related pages.
@@ -95,6 +96,8 @@ wiki edit <page-id>                    Edit a page's body in your text editor.
 wiki rename <page-id> <new title>      Change a page's title, slug and filename.
 wiki delete <page-id> [--yes]          Move a page to the trash folder.
 wiki home                              Show where the wiki folder is.
+wiki serve [--lan] [--port N] [--no-browser]
+                                       Start the web interface.
 ```
 
 Example workflow:
@@ -108,6 +111,54 @@ wiki edit flowers-and-trees
 wiki rename flowers-and-trees "Garden Notes"
 wiki delete garden-notes
 ```
+
+## Using the web interface
+
+Run:
+
+```text
+wiki serve
+```
+
+SimpleWiki starts a small web server and opens `http://127.0.0.1:5000` in
+your browser. From there you can read, add, search, edit, rename and delete
+pages. The web page also lets you edit a page's tags, summary, author and
+status, which the command line does not. Press Ctrl+C in the terminal to
+stop the server.
+
+Options:
+
+- `--port N` uses another port, for example `wiki serve --port 5001`. If
+  port 5000 is already in use, SimpleWiki tells you which port to try next.
+  On macOS, port 5000 is often used by AirPlay Receiver, so use
+  `--port 5001`.
+- `--no-browser` starts the server without opening a browser.
+- `--lan` makes the wiki available to other devices on your network, such
+  as your phone. Without `--lan`, only your own computer can reach it.
+
+> **Warning:** SimpleWiki has no accounts or passwords. With `--lan`,
+> anyone on your network can read and change your wiki. Only use `--lan` on
+> a network you trust, such as your home network, and never forward the
+> port to the internet.
+
+## Using SimpleWiki on your phone
+
+1. Connect your computer and your phone to the same home Wi-Fi network.
+2. On your computer, run `wiki serve --lan`.
+3. On Windows, Windows Defender Firewall may ask whether Python can use the
+   network. Choose **Private networks** only.
+4. SimpleWiki prints two addresses. On your phone, open the
+   "On your network" address in the browser, for example
+   `http://192.168.1.50:5000`.
+5. When you have finished, press Ctrl+C on your computer to stop the
+   server.
+
+If SimpleWiki prints `address not found`, check that your computer is
+connected to the network. You can also find its address in your network
+settings.
+
+On a phone, each page shows its content first. Tap **Pages** at the top to
+jump to the list of pages.
 
 ## Choosing a text editor for `wiki edit`
 

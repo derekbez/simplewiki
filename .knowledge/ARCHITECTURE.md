@@ -52,7 +52,8 @@ src/simplewiki/
 │   ├── exceptions.py            WikiDomainError and its subclasses.
 │   ├── slug.py                  generate_slug(), is_valid_slug().
 │   ├── page_id.py               PageId value object.
-│   └── page.py                  PageMeta and WikiPage.
+│   ├── page.py                  PageMeta and WikiPage.
+│   └── tags.py                  normalise_tags().
 ├── application/
 │   ├── __init__.py
 │   ├── errors.py                PageChangedError and other use-case errors.
@@ -75,8 +76,9 @@ src/simplewiki/
         ├── __init__.py
         ├── app.py               Flask app factory.
         ├── routes.py            URL handlers.
-        ├── forms.py             Flask-WTF forms.
+        ├── forms.py             WTForms forms (Flask-WTF adds CSRF protection).
         ├── markdown.py          Markdown to safe HTML.
+        ├── server.py            Starts Flask's server safely; finds the network address.
         ├── templates/           Jinja templates.
         └── static/              CSS.
 
