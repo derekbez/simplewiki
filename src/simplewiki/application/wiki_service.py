@@ -1,8 +1,10 @@
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 
 from simplewiki.domain.page import WikiPage
 from simplewiki.domain.page_id import PageId
+from simplewiki.domain.tags import normalise_tags
 
 from .dtos import LoadedPage, PageListing, PageSummary, SaveResult
 from .errors import EmptySearchError, PageChangedError
@@ -14,8 +16,12 @@ class WikiService:
         self._repository = repository
         self._clock = clock
 
-    def add_page(self, title: str, content: str = "") -> PageId:
-        page = WikiPage.new(title, content, self._clock.now())
+    def add_page(
+        self, title: str, content: str = "", tags: Iterable[str] = ()
+    ) -> PageId:
+        page = WikiPage.new(
+            title, content, self._clock.now(), tags=normalise_tags(tags)
+        )
         self._repository.add(page)
         return page.page_id
 
@@ -38,17 +44,36 @@ class WikiService:
         return _sort_summaries(self._repository.search(cleaned))
 
     def update_page(
-        self, page_id: str, body: str, expected_updated: datetime
+        self,
+        page_id: str,
+        body: str,
+        expected_updated: datetime,
+        *,
+        tags: Iterable[str] | None = None,
+        summary: str | None = None,
+        author: str | None = None,
+        status: str | None = None,
     ) -> SaveResult:
+        """Save a page's body and, optionally, its metadata.
+
+        Metadata arguments that are not passed keep their current values.
+        """
         parsed_id = PageId.parse(page_id)
         loaded = self._repository.get(parsed_id)
-        if loaded.page.meta.updated != expected_updated:
+        current = loaded.page.meta
+        if current.updated != expected_updated:
             raise PageChangedError(parsed_id)
+        new_meta = current.with_details(
+            tags=current.tags if tags is None else normalise_tags(tags),
+            summary=current.summary if summary is None else summary,
+            author=current.author if author is None else author,
+            status=current.status if status is None else status,
+        )
         # Editors often add a final newline, which is not a real change.
         same_body = body.rstrip("\n") == loaded.page.body.rstrip("\n")
-        if same_body and not loaded.problems:
+        if same_body and new_meta == current and not loaded.problems:
             return SaveResult.UNCHANGED
-        updated_page = loaded.page.with_body(body, self._clock.now())
+        updated_page = loaded.page.edited(body, new_meta, self._clock.now())
         self._repository.update(updated_page)
         return SaveResult.SAVED
 
