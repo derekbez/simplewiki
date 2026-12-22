@@ -1,6 +1,11 @@
+from datetime import datetime
+from pathlib import Path
+
 from simplewiki.domain.page import WikiPage
 from simplewiki.domain.page_id import PageId
 
+from .dtos import LoadedPage, PageListing, PageSummary, SaveResult
+from .errors import EmptySearchError, PageChangedError
 from .ports import Clock, PageRepository
 
 
@@ -14,5 +19,54 @@ class WikiService:
         self._repository.add(page)
         return page.page_id
 
+    def get_page(self, page_id: str) -> LoadedPage:
+        return self._repository.get(PageId.parse(page_id))
+
     def get_page_source(self, page_id: str) -> str:
         return self._repository.read_source(PageId.parse(page_id))
+
+    def list_pages(self) -> PageListing:
+        listing = self._repository.list_pages()
+        pages = _sort_summaries(listing.pages)
+        unopenable = tuple(sorted(listing.unopenable, key=lambda item: item.path))
+        return PageListing(pages=pages, unopenable=unopenable)
+
+    def search_pages(self, query: str) -> tuple[PageSummary, ...]:
+        cleaned = query.strip()
+        if not cleaned:
+            raise EmptySearchError()
+        return _sort_summaries(self._repository.search(cleaned))
+
+    def update_page(
+        self, page_id: str, body: str, expected_updated: datetime
+    ) -> SaveResult:
+        parsed_id = PageId.parse(page_id)
+        loaded = self._repository.get(parsed_id)
+        if loaded.page.meta.updated != expected_updated:
+            raise PageChangedError(parsed_id)
+        # Editors often add a final newline, which is not a real change.
+        same_body = body.rstrip("\n") == loaded.page.body.rstrip("\n")
+        if same_body and not loaded.problems:
+            return SaveResult.UNCHANGED
+        updated_page = loaded.page.with_body(body, self._clock.now())
+        self._repository.update(updated_page)
+        return SaveResult.SAVED
+
+    def rename_page(self, page_id: str, new_title: str) -> PageId:
+        old_id = PageId.parse(page_id)
+        loaded = self._repository.get(old_id)
+        renamed = loaded.page.renamed(new_title, self._clock.now())
+        if renamed.page_id == old_id:
+            self._repository.update(renamed)
+        else:
+            self._repository.move(old_id, renamed)
+        return renamed.page_id
+
+    def delete_page(self, page_id: str) -> Path:
+        return self._repository.move_to_trash(PageId.parse(page_id), self._clock.now())
+
+
+def _sort_summaries(pages: tuple[PageSummary, ...]) -> tuple[PageSummary, ...]:
+    return tuple(
+        sorted(pages, key=lambda page: (page.title.casefold(), str(page.page_id)))
+    )

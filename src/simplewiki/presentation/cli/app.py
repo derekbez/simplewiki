@@ -1,8 +1,13 @@
+import os
+import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import Annotated, Never
 
 import typer
 
+from simplewiki.application.dtos import SaveResult
+from simplewiki.application.errors import EmptySearchError, PageChangedError
 from simplewiki.application.wiki_service import WikiService
 from simplewiki.domain.exceptions import (
     DuplicatePageError,
@@ -11,11 +16,32 @@ from simplewiki.domain.exceptions import (
     PageNotFoundError,
 )
 
+from .editor import EditorError, edit_text, find_editor_command, save_rescue_copy
+
+_NO_EDITOR_MESSAGE = (
+    "No text editor is set up. Set the EDITOR environment variable, for example:\n"
+    '    PowerShell:  $env:EDITOR = "code --wait"\n'
+    "    macOS/Linux: export EDITOR=nano"
+)
+
 
 def create_cli(
-    service: WikiService, *, prepare_wiki: Callable[[], None] | None = None
+    service: WikiService,
+    *,
+    wiki_home: Path | None = None,
+    prepare_wiki: Callable[[], None] | None = None,
+    find_editor: Callable[[], list[str] | None] | None = None,
+    run_editor: Callable[[str, list[str]], str | None] | None = None,
+    rescue_copy: Callable[[str], Path] | None = None,
 ) -> typer.Typer:
     app = typer.Typer(no_args_is_help=True)
+    resolve_editor = (
+        find_editor
+        if find_editor is not None
+        else lambda: find_editor_command(os.environ, sys.platform == "win32")
+    )
+    open_editor = run_editor if run_editor is not None else edit_text
+    save_rescue = rescue_copy if rescue_copy is not None else save_rescue_copy
 
     @app.callback()
     def cli() -> None:
@@ -46,6 +72,7 @@ def create_cli(
             if prepare_wiki is not None:
                 prepare_wiki()
             source = service.get_page_source(page_id)
+            loaded = service.get_page(page_id)
         except (InvalidPageIdError, PageNotFoundError) as error:
             _fail(str(error))
         except UnicodeDecodeError:
@@ -54,6 +81,200 @@ def create_cli(
             _fail(f"Could not read the page: {error}")
         # Binary output preserves the file's line endings on Windows.
         typer.echo(source.encode("utf-8"), nl=False)
+        for problem in loaded.problems:
+            typer.echo(f"Warning: {problem.message}", err=True)
+
+    @app.command("list")
+    def list_pages() -> None:
+        """List all pages, with warnings for problem files."""
+        try:
+            if prepare_wiki is not None:
+                prepare_wiki()
+            listing = service.list_pages()
+        except UnicodeDecodeError as error:
+            _fail(f"Could not list pages: a file is not valid UTF-8 ({error}).")
+        except OSError as error:
+            _fail(f"Could not list pages: {error}")
+
+        if not listing.pages and not listing.unopenable:
+            typer.echo("No pages found.")
+            return
+
+        if not listing.pages:
+            typer.echo("No pages found.")
+        else:
+            for page in listing.pages:
+                typer.echo(f"{page.title}  ({page.page_id})")
+                for problem in page.problems:
+                    typer.echo(f"    Warning: {problem.message}")
+
+        if listing.unopenable:
+            typer.echo("")
+            typer.echo("Files that cannot be opened:")
+            for item in listing.unopenable:
+                typer.echo(f"    {item.path}: {item.suggestion}")
+
+        problem_count = sum(1 for page in listing.pages if page.problems)
+        if problem_count == 1:
+            typer.echo("")
+            typer.echo(
+                '1 page has problems. To fix it, run "wiki edit <page-id>" and save it.'
+            )
+        elif problem_count > 1:
+            typer.echo("")
+            typer.echo(
+                f"{problem_count} pages have problems. "
+                'To fix one, run "wiki edit <page-id>" and save it.'
+            )
+
+    @app.command()
+    def search(
+        query: Annotated[str, typer.Argument(help="Text to search for.")],
+    ) -> None:
+        """Find pages by title or body text."""
+        try:
+            if prepare_wiki is not None:
+                prepare_wiki()
+            matches = service.search_pages(query)
+        except EmptySearchError as error:
+            _fail(str(error))
+        except UnicodeDecodeError as error:
+            _fail(f"Could not search pages: a file is not valid UTF-8 ({error}).")
+        except OSError as error:
+            _fail(f"Could not search pages: {error}")
+
+        if not matches:
+            typer.echo(f'No pages match "{query.strip()}".')
+            return
+        for page in matches:
+            typer.echo(f"{page.title}  ({page.page_id})")
+
+    @app.command()
+    def home() -> None:
+        """Show where the wiki folder is."""
+        if wiki_home is None:
+            _fail("The wiki folder location is not configured.")
+        typer.echo(os.path.abspath(wiki_home))
+
+    @app.command()
+    def edit(
+        page_id: Annotated[str, typer.Argument(help="The ID of the page to edit.")],
+    ) -> None:
+        """Edit a page's body in your text editor."""
+        try:
+            if prepare_wiki is not None:
+                prepare_wiki()
+            loaded = service.get_page(page_id)
+        except (InvalidPageIdError, PageNotFoundError) as error:
+            _fail(str(error))
+        except UnicodeDecodeError:
+            _fail(f'Could not read page "{page_id}": the file is not valid UTF-8.')
+        except OSError as error:
+            _fail(f"Could not read the page: {error}")
+
+        try:
+            command = resolve_editor()
+        except EditorError as error:
+            _fail(str(error))
+        if command is None:
+            _fail(_NO_EDITOR_MESSAGE)
+
+        try:
+            edited = open_editor(loaded.page.body, command)
+        except (EditorError, OSError) as error:
+            _fail(str(error))
+        if edited is None:
+            _fail("The editor closed with an error, so the page was not changed.")
+
+        try:
+            result = service.update_page(
+                str(loaded.page.page_id), edited, loaded.page.meta.updated
+            )
+        except PageChangedError:
+            rescue_path = save_rescue(edited)
+            _fail(
+                "The page was changed by something else while you were editing, "
+                f"so your changes were not saved. Your text is in {rescue_path}."
+            )
+        except (PageNotFoundError, OSError) as error:
+            rescue_path = save_rescue(edited)
+            _fail(f"Could not save the page: {error}. Your text is in {rescue_path}.")
+
+        if result is SaveResult.UNCHANGED:
+            typer.echo("No changes made.")
+        else:
+            typer.echo(f'Saved "{loaded.page.meta.title}" ({loaded.page.page_id}).')
+
+    @app.command()
+    def rename(
+        page_id: Annotated[str, typer.Argument(help="The ID of the page to rename.")],
+        new_title: Annotated[str, typer.Argument(help="The new title for the page.")],
+    ) -> None:
+        """Change a page's title, slug and filename."""
+        try:
+            if prepare_wiki is not None:
+                prepare_wiki()
+            loaded = service.get_page(page_id)
+            new_id = service.rename_page(str(loaded.page.page_id), new_title)
+        except (
+            InvalidPageIdError,
+            InvalidTitleError,
+            DuplicatePageError,
+            PageNotFoundError,
+        ) as error:
+            _fail(str(error))
+        except UnicodeDecodeError:
+            _fail(f'Could not read page "{page_id}": the file is not valid UTF-8.')
+        except OSError as error:
+            _fail(f"Could not rename the page: {error}")
+
+        typer.echo(
+            f'Renamed "{loaded.page.meta.title}" ({loaded.page.page_id}) '
+            f'to "{new_title.strip()}" ({new_id}).'
+        )
+
+    @app.command()
+    def delete(
+        page_id: Annotated[str, typer.Argument(help="The ID of the page to delete.")],
+        yes: Annotated[
+            bool,
+            typer.Option("--yes", help="Move the page to the trash without asking."),
+        ] = False,
+    ) -> None:
+        """Move a page to the trash folder."""
+        try:
+            if prepare_wiki is not None:
+                prepare_wiki()
+            loaded = service.get_page(page_id)
+        except (InvalidPageIdError, PageNotFoundError) as error:
+            _fail(str(error))
+        except UnicodeDecodeError:
+            _fail(f'Could not read page "{page_id}": the file is not valid UTF-8.')
+        except OSError as error:
+            _fail(f"Could not read the page: {error}")
+
+        if not yes:
+            typer.echo(
+                f'Move "{loaded.page.meta.title}" ({loaded.page.page_id}) '
+                "to the trash? [y/N] ",
+                nl=False,
+            )
+            answer = sys.stdin.readline().strip().casefold()
+            if answer not in {"y", "yes"}:
+                typer.echo("Nothing was deleted.")
+                return
+
+        try:
+            trash_path = service.delete_page(str(loaded.page.page_id))
+        except PageNotFoundError as error:
+            _fail(str(error))
+        except OSError as error:
+            _fail(f"Could not delete the page: {error}")
+
+        typer.echo(
+            f'Moved "{loaded.page.meta.title}" ({loaded.page.page_id}) '
+            f"to {trash_path}. To restore it, move the file back into the pages folder."
+        )
 
     return app
 

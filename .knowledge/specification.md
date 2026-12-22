@@ -285,8 +285,10 @@ Fallback values:
 | --- | --- |
 | `invalid-name` | The file name (without `.md`) or its section folder name is not a valid slug, for example `My Notes.md` or `Projects/plan.md`. |
 | `too-deep` | The file is more than one folder below `pages/`, for example `pages/a/b/page.md`. |
+| `not-utf8` | The file is not valid UTF-8 text, so it cannot be read safely. |
 
-These files have no valid page ID, so SimpleWiki cannot open them. They are
+These files have no valid page ID or cannot be read as text, so SimpleWiki
+cannot open them. They are
 listed separately with a suggested fix, such as "Rename to `my-notes.md`".
 
 ### 6.3 Where problems are shown

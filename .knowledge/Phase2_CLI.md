@@ -64,9 +64,9 @@ titles); pages in a section folder; ignored files (`notes.txt`,
 
 **Done when:**
 
-- [ ] `wiki list` shows every page, including pages in section folders, in
+- [x] `wiki list` shows every page, including pages in section folders, in
       the specified order.
-- [ ] An empty wiki shows `No pages found.`
+- [x] An empty wiki shows `No pages found.`
 
 ## Slice 2.2 – Detect page problems
 
@@ -95,11 +95,13 @@ is wrong with them.
 3. Change `PageRepository.get` to return `LoadedPage`. Update the fake, the
    filesystem repository and `WikiService`.
 4. In the filesystem repository's `list_pages`, report files with
-   `invalid-name` or `too-deep` as `UnopenableFile` entries (see
+   `invalid-name`, `too-deep` or `not-utf8` as `UnopenableFile` entries (see
    [specification section 6.2](./specification.md#62-files-that-cannot-be-opened)).
    For `invalid-name`, suggest a new name made with `generate_slug`, for
    example `Rename it to "my-notes.md".` If no slug can be made, suggest
    `Rename it using only the letters a-z, digits 0-9 and hyphens.`
+   For `not-utf8`, suggest `The file is not valid UTF-8. Open it in a text
+   editor and save it as UTF-8.` Search skips these files too.
 
 Problem messages:
 
@@ -119,9 +121,9 @@ right code.
 
 **Done when:**
 
-- [ ] Every problem in the specification is detected, and no file can make
+- [x] Every problem in the specification is detected, and no file can make
       `list_pages` or `get` crash.
-- [ ] No content is ever lost: for every problem, all of the file's text is
+- [x] No content is ever lost: for every problem, all of the file's text is
       available as the body or the metadata.
 
 ## Slice 2.3 – Show warnings in `wiki list` and `wiki view`
@@ -160,8 +162,8 @@ unopenable files; check the exact output above and the exit code.
 
 **Done when:**
 
-- [ ] `wiki list` output matches the example exactly.
-- [ ] `wiki view` prints warnings to standard error without changing what it
+- [x] `wiki list` output matches the example exactly.
+- [x] `wiki view` prints warnings to standard error without changing what it
       prints to standard output.
 
 ## Slice 2.4 – `wiki search`
@@ -190,7 +192,7 @@ that matches in both title and body appears once; special characters such as
 
 **Done when:**
 
-- [ ] Search follows [specification section 7](./specification.md#7-search)
+- [x] Search follows [specification section 7](./specification.md#7-search)
       exactly.
 
 ## Slice 2.5 – `wiki home`
@@ -205,7 +207,7 @@ that matches in both title and body appears once; special characters such as
 
 **Done when:**
 
-- [ ] `wiki home` prints the path, and respects `SIMPLEWIKI_HOME`.
+- [x] `wiki home` prints the path, and respects `SIMPLEWIKI_HOME`.
 
 ## Slice 2.6 – The text editor helper
 
@@ -249,9 +251,9 @@ temporary file is always deleted.
 
 **Done when:**
 
-- [ ] The editor is chosen exactly as described, including the Windows
+- [x] The editor is chosen exactly as described, including the Windows
       Notepad fallback.
-- [ ] Edited text is returned when the editor succeeds, `None` when it
+- [x] Edited text is returned when the editor succeeds, `None` when it
       fails, and no temporary file is left behind.
 
 ## Slice 2.7 – `wiki edit`
@@ -307,11 +309,11 @@ failure, no editor configured and a conflict.
 
 **Done when:**
 
-- [ ] A successful edit changes only the body and `updated`; all other
+- [x] A successful edit changes only the body and `updated`; all other
       metadata and unknown fields are kept.
-- [ ] Editing and saving a problem page repairs it, and `wiki list` no
+- [x] Editing and saving a problem page repairs it, and `wiki list` no
       longer warns about it.
-- [ ] A failed editor or a conflict never changes the page or loses the
+- [x] A failed editor or a conflict never changes the page or loses the
       user's text.
 
 ## Slice 2.8 – `wiki rename`
@@ -345,8 +347,8 @@ section).
 
 **Done when:**
 
-- [ ] A renamed page keeps its body, created time, tags and unknown fields.
-- [ ] A rename never overwrites another page.
+- [x] A renamed page keeps its body, created time, tags and unknown fields.
+- [x] A rename never overwrites another page.
 
 ## Slice 2.9 – `wiki delete`
 
@@ -377,8 +379,8 @@ problem page works.
 
 **Done when:**
 
-- [ ] Deleted pages are moved, never destroyed.
-- [ ] Nothing is deleted without confirmation or `--yes`.
+- [x] Deleted pages are moved, never destroyed.
+- [x] Nothing is deleted without confirmation or `--yes`.
 
 ## Slice 2.10 – Update the documentation
 
@@ -392,7 +394,7 @@ problem page works.
 
 **Done when:**
 
-- [ ] A new user can install SimpleWiki, create, find, edit, rename and
+- [x] A new user can install SimpleWiki, create, find, edit, rename and
       delete pages using only the README.
 
 ---

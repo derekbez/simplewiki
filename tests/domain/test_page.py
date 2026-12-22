@@ -43,3 +43,22 @@ def test_metadata_requires_timezone_and_valid_status() -> None:
         replace(meta, created=NOW.replace(tzinfo=None))
     with pytest.raises(ValueError, match="status"):
         replace(meta, status="archived")
+
+
+def test_renamed_updates_title_slug_and_updated_time() -> None:
+    page = WikiPage.new("Old Title", "Body", NOW, "nature")
+    later = NOW + timedelta(hours=2)
+    renamed = page.renamed("  New Title  ", later)
+    assert renamed == WikiPage(
+        PageId("new-title", "nature"),
+        replace(page.meta, title="New Title", updated=later.replace(microsecond=0)),
+        "Body",
+    )
+    assert page.page_id == PageId("old-title", "nature")
+    assert page.meta.title == "Old Title"
+
+
+def test_renamed_rejects_invalid_title() -> None:
+    page = WikiPage.new("Old Title", "Body", NOW)
+    with pytest.raises(InvalidTitleError):
+        page.renamed("!!!", NOW)

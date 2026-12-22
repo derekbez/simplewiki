@@ -45,3 +45,10 @@ class WikiPage:
     def with_body(self, body: str, now: datetime) -> WikiPage:
         meta = replace(self.meta, updated=now.replace(microsecond=0))
         return replace(self, meta=meta, body=body)
+
+    def renamed(self, new_title: str, now: datetime) -> WikiPage:
+        page_id = PageId(generate_slug(new_title), self.page_id.section)
+        meta = replace(
+            self.meta, title=new_title.strip(), updated=now.replace(microsecond=0)
+        )
+        return replace(self, page_id=page_id, meta=meta)

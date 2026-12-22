@@ -9,11 +9,11 @@ editor, with or without SimpleWiki.
 
 ## Project status
 
-The Phase 1 scaffold is in place. You can use `wiki add` to create a note
-and `wiki view` to read its Markdown source. Listing, searching, editing,
-renaming, deleting and page warnings are planned for
-[Phase 2: Command line](./.knowledge/Phase2_CLI.md). The web interface
-comes later.
+Phase 1 and Phase 2 are complete. The `wiki` command line is ready for
+everyday note-taking: you can add, view, list, search, edit, rename and
+delete pages, and SimpleWiki warns about broken or hand-edited files rather
+than crashing. The local web interface is planned for
+[Phase 3: Web interface](./.knowledge/Phase3_Web_UI.md).
 
 ## Core principles
 
@@ -56,7 +56,7 @@ starting that phase.
 
 - [x] **Phase 1: Scaffold.** Project setup, automated checks, and
   `wiki add` and `wiki view` working end to end.
-- [ ] **Phase 2: Command line.** List (with warnings), search, edit, rename,
+- [x] **Phase 2: Command line.** List (with warnings), search, edit, rename,
   delete and home.
 - [ ] **Phase 3: Web interface.** A local browser interface, with optional
   home network access.
@@ -67,12 +67,105 @@ starting that phase.
   OpenAI-compatible server such as Ollama.
 - [ ] **Phase 7: Alternative views.** Tags view and graph view.
 
+## Installing for everyday use
+
+To use the `wiki` command from any folder without cloning the repository,
+install [uv](https://docs.astral.sh/uv/getting-started/installation/) and
+run:
+
+```text
+uv tool install git+https://github.com/derekbez/simplewiki
+wiki --help
+```
+
+To get the newest version later, run:
+
+```text
+uv tool upgrade simplewiki
+```
+
+## Commands
+
+```text
+wiki add <title> [--content TEXT]      Create a new page.
+wiki view <page-id>                    Print a page's complete Markdown source.
+wiki list                              List all pages, with warnings for problem files.
+wiki search <query>                    Find pages by title or body text.
+wiki edit <page-id>                    Edit a page's body in your text editor.
+wiki rename <page-id> <new title>      Change a page's title, slug and filename.
+wiki delete <page-id> [--yes]          Move a page to the trash folder.
+wiki home                              Show where the wiki folder is.
+```
+
+Example workflow:
+
+```text
+wiki add "Flowers and Trees" --content "Notes about flowers."
+wiki list
+wiki search flowers
+wiki view flowers-and-trees
+wiki edit flowers-and-trees
+wiki rename flowers-and-trees "Garden Notes"
+wiki delete garden-notes
+```
+
+## Choosing a text editor for `wiki edit`
+
+`wiki edit` opens the page body in the editor set in your `VISUAL` or
+`EDITOR` environment variable. If neither is set on Windows, SimpleWiki
+uses Notepad. On macOS and Linux, set `EDITOR` first.
+
+**Windows (PowerShell):**
+
+```powershell
+# For the current terminal session:
+$env:EDITOR = "code --wait"
+
+# Or save it permanently for your user account:
+[Environment]::SetEnvironmentVariable("EDITOR", "code --wait", "User")
+```
+
+**macOS and Linux (bash or zsh):**
+
+```sh
+# For the current terminal session:
+export EDITOR=nano
+
+# To keep it permanently, add that line to ~/.zshrc (macOS) or ~/.bashrc (Linux).
+# For Visual Studio Code, use:
+export EDITOR="code --wait"
+```
+
 ## Where your notes are stored
 
-Your notes are kept in a `SimpleWiki` folder in your home folder (for
-example `C:\Users\<your name>\SimpleWiki`), **not** in this repository. To
-use another folder, set the `SIMPLEWIKI_HOME` environment variable. From
-Phase 2, `wiki home` prints the location.
+Your notes are kept in a `SimpleWiki` folder in your home folder, **not**
+in this repository:
+
+- Windows: `C:\Users\<your name>\SimpleWiki`
+- macOS: `/Users/<your name>/SimpleWiki`
+- Linux: `/home/<your name>/SimpleWiki`
+
+To use another folder, set the `SIMPLEWIKI_HOME` environment variable to
+that folder's path. Run `wiki home` at any time to print the active wiki
+folder.
+
+### Restoring a deleted page from the trash
+
+`wiki delete` never destroys a file. It moves the page into the `trash`
+folder inside your wiki folder with a timestamp added to its name, for
+example `trash/garden-notes--20261204T120000Z.md` (or
+`trash/nature/composting--20261204T120000Z.md` for a page in a section).
+
+To restore a page:
+
+1. Run `wiki home` to find your wiki folder.
+2. Move the file from `trash/` back into `pages/` (or back into its section
+   folder under `pages/`).
+3. Rename the file to remove the `--<timestamp>` suffix (for example back
+   to `garden-notes.md`), then run `wiki list` to check it.
+
+SimpleWiki never empties the `trash` folder automatically. You can delete
+files from `trash/` yourself whenever you no longer need them.
 
 ## Getting started (for contributors)
 
