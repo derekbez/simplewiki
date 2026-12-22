@@ -21,8 +21,9 @@ a clear warning. There are no user accounts, passwords or HTTPS.
 - Read [TECH_STACK.md section 2.1](./TECH_STACK.md#21-required-settings-for-safety)
   (required safety settings) and
   [section 3](./TECH_STACK.md#3-user-interface-rules) (user interface rules).
-- Same working method: one issue, branch and pull request per slice; all
-  four checks pass.
+- Same working method: work in slice order using either slice-level
+  branches or a phase branch (such as `phase3/web-ui`) with focused
+  commits; all four checks pass.
 
 ## Web addresses
 

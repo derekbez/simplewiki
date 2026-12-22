@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import socket
 import threading
 import webbrowser
@@ -16,6 +17,12 @@ class PortInUseError(Exception):
     def __init__(self, port: int) -> None:
         self.port = port
         super().__init__(f"Port {port} is already in use.")
+
+
+class PortPermissionError(Exception):
+    def __init__(self, port: int) -> None:
+        self.port = port
+        super().__init__(f"You do not have permission to use port {port}.")
 
 
 def run_server(
@@ -45,8 +52,12 @@ def check_port_is_free(host: str, port: int) -> None:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         try:
             probe.bind((host, port))
+        except PermissionError as error:
+            raise PortPermissionError(port) from error
         except OSError as error:
-            raise PortInUseError(port) from error
+            if error.errno == errno.EADDRINUSE:
+                raise PortInUseError(port) from error
+            raise
 
 
 def find_network_address() -> str | None:

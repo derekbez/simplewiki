@@ -7,7 +7,7 @@ from typer.testing import CliRunner
 from simplewiki.application.wiki_service import WikiService
 from simplewiki.presentation.cli.app import create_cli
 from simplewiki.presentation.web.app import create_app
-from simplewiki.presentation.web.server import PortInUseError
+from simplewiki.presentation.web.server import PortInUseError, PortPermissionError
 
 runner = CliRunner()
 
@@ -33,7 +33,7 @@ class FakeServer:
         on_start: Callable[[], None],
     ) -> None:
         self.calls.append((host, port, open_browser))
-        if isinstance(self.error, PortInUseError):
+        if isinstance(self.error, (PortInUseError, PortPermissionError)):
             raise self.error
         on_start()
         if self.error is not None:
@@ -109,6 +109,30 @@ def test_serve_reports_busy_port(service: WikiService) -> None:
     assert exit_code == 1
     assert stdout == ""
     assert stderr == "Port 5000 is already in use. Try: wiki serve --port 5001\n"
+
+
+def test_serve_reports_busy_max_port_without_invalid_suggestion(
+    service: WikiService,
+) -> None:
+    server = FakeServer(PortInUseError(65535))
+    exit_code, stdout, stderr = serve(service, ["--port", "65535"], server)
+    assert exit_code == 1
+    assert stdout == ""
+    assert stderr == (
+        "Port 65535 is already in use. "
+        "Try another port, for example: wiki serve --port 5000\n"
+    )
+
+
+def test_serve_reports_permission_error_for_port(service: WikiService) -> None:
+    server = FakeServer(PortPermissionError(80))
+    exit_code, stdout, stderr = serve(service, ["--port", "80"], server)
+    assert exit_code == 1
+    assert stdout == ""
+    assert stderr == (
+        "Permission denied for port 80. "
+        "Try a port above 1023, for example: wiki serve --port 5000\n"
+    )
 
 
 def test_serve_stops_cleanly_on_ctrl_c(service: WikiService) -> None:

@@ -9,6 +9,7 @@ from simplewiki.presentation.web import server
 from simplewiki.presentation.web.app import create_app
 from simplewiki.presentation.web.server import (
     PortInUseError,
+    PortPermissionError,
     check_port_is_free,
     run_server,
 )
@@ -22,6 +23,18 @@ def test_check_port_is_free_reports_a_busy_port() -> None:
         with pytest.raises(PortInUseError) as error:
             check_port_is_free("127.0.0.1", port)
     assert error.value.port == port
+
+
+def test_check_port_is_free_reports_permission_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def denied(self: socket.socket, address: Any) -> None:
+        raise PermissionError("permission denied")
+
+    monkeypatch.setattr(socket.socket, "bind", denied)
+    with pytest.raises(PortPermissionError) as error:
+        check_port_is_free("127.0.0.1", 80)
+    assert error.value.port == 80
 
 
 def test_run_server_turns_off_debug_and_reloader(

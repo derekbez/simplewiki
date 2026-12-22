@@ -151,9 +151,11 @@ content.
 
 - Use Git locally and GitHub to host the code
   (`https://github.com/derekbez/simplewiki`).
-- **One slice, one branch, one pull request.** Create a GitHub issue for each
-  slice in the phase documents, copying its "done when" checks into the
-  issue. Name the branch after it, for example `phase1/slice-1.3-slug`.
+- **Branches and pull requests.** Work in slices and keep each change easy
+  to review. Use either one branch and pull request per slice (for example
+  `phase1/slice-1.3-slug`) or one branch and pull request per phase with
+  focused commits (for example `phase3/web-ui`). Track each slice's "done
+  when" checks as you go.
 - **CI** (*continuous integration*) runs on GitHub Actions for every push and
   pull request. It runs on `ubuntu-latest` and `windows-latest`, with Python
   3.12 and the newest stable Python. Each run does the following:

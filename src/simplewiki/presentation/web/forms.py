@@ -17,7 +17,7 @@ from wtforms.validators import InputRequired
 
 
 class AddPageForm(Form):
-    title = StringField("Title", validators=[InputRequired()])
+    title = StringField("Title", render_kw={"required": True})
     body = TextAreaField("Text")
     tags = StringField("Tags (separate with commas)")
 
@@ -38,7 +38,7 @@ class EditPageForm(Form):
 
 
 class RenamePageForm(Form):
-    title = StringField("New title", validators=[InputRequired()])
+    title = StringField("New title", render_kw={"required": True})
 
 
 def split_tags(text: str) -> list[str]:

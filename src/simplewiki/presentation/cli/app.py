@@ -16,7 +16,12 @@ from simplewiki.domain.exceptions import (
     PageNotFoundError,
 )
 
-from ..web.server import PortInUseError, find_network_address, run_server
+from ..web.server import (
+    PortInUseError,
+    PortPermissionError,
+    find_network_address,
+    run_server,
+)
 from .editor import EditorError, edit_text, find_editor_command, save_rescue_copy
 
 if TYPE_CHECKING:
@@ -334,7 +339,21 @@ def create_cli(
         try:
             run_web_server(create_web_app(), host, port, not no_browser, announce)
         except PortInUseError:
-            _fail(f"Port {port} is already in use. Try: wiki serve --port {port + 1}")
+            if port < 65535:
+                _fail(
+                    f"Port {port} is already in use. Try: wiki serve --port {port + 1}"
+                )
+            _fail(
+                f"Port {port} is already in use. "
+                "Try another port, for example: wiki serve --port 5000"
+            )
+        except PortPermissionError:
+            _fail(
+                f"Permission denied for port {port}. "
+                "Try a port above 1023, for example: wiki serve --port 5000"
+            )
+        except OSError as error:
+            _fail(f"Could not start the server on port {port}: {error}")
         except KeyboardInterrupt:
             pass
         typer.echo("Server stopped.")

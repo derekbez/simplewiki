@@ -279,6 +279,12 @@ def test_add_page_without_title_is_refused(
 ) -> None:
     response = client.post("/new", data={"body": "My text"})
     assert response.status_code == 400
+    html = text(response)
+    assert (
+        "The title &#34;&#34; cannot be used: "
+        "it must contain at least one letter a-z or digit 0-9." in html
+    )
+    assert "My text</textarea>" in html
     assert service.list_pages().pages == ()
 
 
@@ -494,13 +500,14 @@ def test_rename_to_existing_page_leaves_both_unchanged(
     assert (repository.get(first), repository.get(second)) == before
 
 
+@pytest.mark.parametrize("bad_title", ["", "!!!"])
 def test_rename_with_invalid_title_shows_error(
-    client: FlaskClient, service: WikiService
+    client: FlaskClient, service: WikiService, bad_title: str
 ) -> None:
     service.add_page("Notes")
-    response = client.post("/rename/notes", data={"title": "!!!"})
+    response = client.post("/rename/notes", data={"title": bad_title})
     assert response.status_code == 400
-    assert "The title &#34;!!!&#34; cannot be used" in text(response)
+    assert f"The title &#34;{bad_title}&#34; cannot be used" in text(response)
 
 
 def test_delete_asks_first_and_get_never_deletes(
@@ -550,6 +557,25 @@ def test_rename_and_delete_require_csrf_token(
 
 
 # Slice 3.9: error pages
+
+
+def test_bad_request_shows_non_csrf_400_page(
+    client: FlaskClient, service: WikiService
+) -> None:
+    service.add_page("Notes")
+    response = client.post(
+        "/edit/notes",
+        data={
+            "expected_updated": "not-a-timestamp",
+            "body": "Changed",
+            "status": "draft",
+        },
+    )
+    assert response.status_code == 400
+    html = text(response)
+    assert "Bad request" in html
+    assert "That request could not be understood." in html
+    assert "This form has expired" not in html
 
 
 def test_unknown_address_returns_friendly_404(client: FlaskClient) -> None:

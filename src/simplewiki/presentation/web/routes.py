@@ -19,6 +19,7 @@ from flask import (
     url_for,
 )
 from flask.typing import ResponseReturnValue
+from flask_wtf.csrf import CSRFError
 
 from simplewiki.application.dtos import LoadedPage, PageListing, SaveResult
 from simplewiki.application.errors import EmptySearchError, PageChangedError
@@ -224,14 +225,43 @@ def delete_page(page_id: str) -> ResponseReturnValue:
     return redirect(url_for(".home"), 303)
 
 
-@blueprint.app_errorhandler(400)
-def bad_request(error: Exception) -> ResponseReturnValue:
-    # A missing or expired CSRF token is the usual cause of a 400 error.
+class _UnreadablePageError(Exception):
+    """Raised when a page file exists but is not valid UTF-8."""
+
+
+@blueprint.app_errorhandler(CSRFError)
+def csrf_error(error: Exception) -> ResponseReturnValue:
     return _render(
         "error.html",
         400,
         heading="This form has expired",
         message="This form has expired. Go back, reload the page and try again.",
+    )
+
+
+@blueprint.app_errorhandler(400)
+def bad_request(error: Exception) -> ResponseReturnValue:
+    return _render(
+        "error.html",
+        400,
+        heading="Bad request",
+        message=(
+            "That request could not be understood. Go back, reload the page "
+            "and try again."
+        ),
+    )
+
+
+@blueprint.app_errorhandler(_UnreadablePageError)
+def unreadable_page(error: _UnreadablePageError) -> ResponseReturnValue:
+    return _render(
+        "error.html",
+        422,
+        heading="Page cannot be opened",
+        message=(
+            "This file is not valid UTF-8, so SimpleWiki cannot open it. "
+            "Open it in a text editor and save it as UTF-8."
+        ),
     )
 
 
@@ -288,6 +318,8 @@ def _load(page_id: str) -> LoadedPage:
         return _service().get_page(page_id)
     except (InvalidPageIdError, PageNotFoundError):
         abort(404)
+    except UnicodeDecodeError:
+        raise _UnreadablePageError() from None
 
 
 def _render(

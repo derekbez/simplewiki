@@ -54,3 +54,23 @@ def test_web_edit_keeps_fields_not_on_the_form(tmp_path: Path) -> None:
     assert "- Garden\n" in saved
     assert "status: published\n" in saved
     assert saved.endswith("---\nNew text\n")
+
+
+def test_web_non_utf8_page_returns_friendly_422(tmp_path: Path) -> None:
+    pages = tmp_path / "pages"
+    pages.mkdir()
+    (pages / "broken.md").write_bytes(b"\xff\xfe invalid utf-8")
+    service = WikiService(
+        FilesystemPageRepository(pages, tmp_path / "trash"), SystemClock()
+    )
+    app = create_app(service, "test-secret")
+    app.config["WTF_CSRF_ENABLED"] = False
+    client = app.test_client()
+
+    for url in ["/page/broken", "/edit/broken", "/rename/broken", "/delete/broken"]:
+        response = client.get(url)
+        assert response.status_code == 422
+        html = response.get_data(as_text=True)
+        assert "Page cannot be opened" in html
+        assert "not valid UTF-8" in html
+        assert "Traceback" not in html

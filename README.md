@@ -9,10 +9,12 @@ editor, with or without SimpleWiki.
 
 ## Project status
 
-Phases 1 to 3 are complete. You can add, view, list, search, edit, rename
-and delete pages from the `wiki` command line or from a web browser with
-`wiki serve`. SimpleWiki warns about broken or hand-edited files rather
-than crashing. The next phase is
+Phases 1 and 2 are complete, and Phase 3 is implemented and awaiting final
+local network and phone verification (see
+[Phase 3: Web interface](./.knowledge/Phase3_Web_UI.md)). You can add,
+view, list, search, edit, rename and delete pages from the `wiki` command
+line or from a web browser with `wiki serve`. SimpleWiki warns about
+broken or hand-edited files rather than crashing. The next phase is
 [Phase 4: Wiki links and attachments](./.knowledge/Phase4_Links_Attachments.md),
 which is still a draft.
 
@@ -59,8 +61,8 @@ starting that phase.
   `wiki add` and `wiki view` working end to end.
 - [x] **Phase 2: Command line.** List (with warnings), search, edit, rename,
   delete and home.
-- [x] **Phase 3: Web interface.** A local browser interface, with optional
-  home network access.
+- [ ] **Phase 3: Web interface.** A local browser interface, with optional
+  home network access (implemented; awaiting final LAN/phone verification).
 - [ ] **Phase 4: Wiki links and attachments.** Links, backlinks, dead links,
   attachments and related pages.
 - [ ] **Phase 5: Sections.** Group pages into section folders.
