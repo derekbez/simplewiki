@@ -41,8 +41,11 @@ These settings are **required**. Each has a test.
 ```python
 import mistune
 
-render_markdown = mistune.create_markdown(escape=True)
+render_markdown = mistune.create_markdown(escape=True, plugins=["table"])
 ```
+
+The `"table"` plugin is required for Markdown tables. Without it, a table
+is shown as plain text with pipe characters instead of a table.
 
 Do **not** use the ready-made `mistune.html` object. In Mistune 3 it is
 created with `escape=False`, which means HTML typed into a page (for example

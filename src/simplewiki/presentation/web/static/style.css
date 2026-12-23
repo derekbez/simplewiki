@@ -147,7 +147,22 @@ a {
 
 .page-body table {
   display: block;
+  width: max-content;
+  max-width: 100%;
   overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.page-body th,
+.page-body td {
+  border: 1px solid #d0d7de;
+  padding: 0.4rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.page-body thead th {
+  background: #f3f5f7;
 }
 
 code {

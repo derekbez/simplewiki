@@ -146,6 +146,33 @@ def test_page_renders_markdown_and_metadata(
         assert f'href="{url}"' in html
 
 
+def test_page_renders_markdown_table(client: FlaskClient, service: WikiService) -> None:
+    body = (
+        "| Provider | Model | Total parameters | Active parameters | Relative tier |\n"
+        "|---|---|---:|---:|---|\n"
+        "| **DeepSeek** | V4 Pro | 1.6T | 49B | XL |\n"
+        "|  | V4.1 Flash | Not verified | Not verified | Medium |\n"
+    )
+    service.add_page("Notes", body)
+    html = text(client.get("/page/notes"))
+    assert "<table>" in html
+    assert "<th>Provider</th>" in html
+    assert '<th style="text-align:right">Total parameters</th>' in html
+    assert "<td><strong>DeepSeek</strong></td>" in html
+    assert '<td style="text-align:right">1.6T</td>' in html
+    assert "<td></td>" in html
+    assert "<td>V4.1 Flash</td>" in html
+    assert "| Provider |" not in html
+
+
+def test_page_table_escapes_raw_html(client: FlaskClient, service: WikiService) -> None:
+    service.add_page("Notes", "| A |\n|---|\n| <script>alert(1)</script> |\n")
+    html = text(client.get("/page/notes"))
+    assert "<table>" in html
+    assert "<script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+
+
 def test_page_escapes_raw_html(client: FlaskClient, service: WikiService) -> None:
     service.add_page("Notes", "Hello <script>alert(1)</script>")
     html = text(client.get("/page/notes"))

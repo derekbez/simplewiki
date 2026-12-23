@@ -66,8 +66,9 @@ in chat, documentation, comments and text shown to users.
   overwrite another page.
 - The web server listens on `127.0.0.1` by default. LAN access only with
   `--lan`. Debug mode and the reloader are always off.
-- Render Markdown with `mistune.create_markdown(escape=True)`, never
-  `mistune.html`.
+- Render Markdown with
+  `mistune.create_markdown(escape=True, plugins=["table"])`, never
+  `mistune.html`. The `"table"` plugin is needed for Markdown tables.
 - Markdown files are the only store of content. Do not add a database.
 
 ## Commands
