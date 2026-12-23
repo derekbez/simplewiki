@@ -361,3 +361,116 @@ def test_delete_command_confirmation_and_yes_flag(
     assert "to the trash? [y/N]" not in skipped.stdout
     assert 'Moved "Trees" (trees) to ' in skipped.stdout
     assert repository.list_pages().pages == ()
+
+
+def test_home_option_is_shown_in_help(service: WikiService) -> None:
+    result = runner.invoke(create_cli(service), ["--help"])
+    assert result.exit_code == 0
+    assert "--home" in result.stdout
+
+
+def test_home_option_uses_chosen_folder_for_the_run(
+    service: WikiService, tmp_path: Path
+) -> None:
+    chosen = tmp_path / "my-wiki"
+    default_home = tmp_path / "default-wiki"
+    chosen_service = WikiService(FakePageRepository(), FakeClock())
+    prepared: list[Path] = []
+    default_prepared: list[bool] = []
+
+    cli = create_cli(
+        service,
+        wiki_home=default_home,
+        prepare_wiki=lambda: default_prepared.append(True),
+        service_for_home=lambda home: chosen_service,
+        prepare_wiki_for_home=prepared.append,
+    )
+
+    added = runner.invoke(
+        cli, ["--home", str(chosen), "add", "Flowers", "--content", "Notes"]
+    )
+    assert added.exit_code == 0
+    assert added.stdout == 'Added "Flowers" (flowers).\n'
+    assert added.stderr == ""
+    assert prepared == [chosen]
+    assert default_prepared == []
+    assert [page.page_id for page in chosen_service.list_pages().pages] == [
+        PageId("flowers")
+    ]
+    assert service.list_pages().pages == ()
+
+    home = runner.invoke(cli, ["--home", str(chosen), "home"])
+    assert home.exit_code == 0
+    assert home.stdout == f"{chosen}\n"
+    assert prepared == [chosen]
+
+    listed = runner.invoke(cli, ["--home", str(chosen), "list"])
+    assert listed.exit_code == 0
+    assert listed.stdout == "Flowers  (flowers)\n"
+    assert prepared == [chosen, chosen]
+
+    default_home_result = runner.invoke(cli, ["home"])
+    assert default_home_result.exit_code == 0
+    assert default_home_result.stdout == f"{default_home}\n"
+    assert default_prepared == []
+
+
+def test_home_option_without_factory_fails(
+    service: WikiService, tmp_path: Path
+) -> None:
+    result = runner.invoke(
+        create_cli(service), ["--home", str(tmp_path / "chosen"), "add", "Flowers"]
+    )
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == "The --home option is not configured.\n"
+    assert service.list_pages().pages == ()
+
+
+def test_home_option_rejects_blank_folder(service: WikiService) -> None:
+    result = runner.invoke(create_cli(service), ["--home", "   ", "add", "Flowers"])
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == "The --home folder must not be empty.\n"
+
+
+def test_home_set_saves_absolute_folder(service: WikiService, tmp_path: Path) -> None:
+    saved: list[Path] = []
+    cli = create_cli(service, wiki_home=tmp_path / "old-wiki", set_home=saved.append)
+    target = tmp_path / "my-wiki"
+    result = runner.invoke(cli, ["home", "--set", str(target)])
+    assert result.exit_code == 0
+    assert result.stdout == f"Wiki folder set to {target}.\n"
+    assert result.stderr == ""
+    assert saved == [target]
+
+
+def test_home_set_without_factory_fails(service: WikiService, tmp_path: Path) -> None:
+    result = runner.invoke(
+        create_cli(service), ["home", "--set", str(tmp_path / "my-wiki")]
+    )
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == "Setting the wiki folder is not configured.\n"
+
+
+def test_home_set_rejects_blank_folder(service: WikiService) -> None:
+    result = runner.invoke(
+        create_cli(service, set_home=lambda _path: None), ["home", "--set", "   "]
+    )
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == "The --set folder must not be empty.\n"
+
+
+def test_home_set_reports_save_error(service: WikiService, tmp_path: Path) -> None:
+    def failing_set_home(_path: Path) -> None:
+        raise OSError("disk is full")
+
+    result = runner.invoke(
+        create_cli(service, set_home=failing_set_home),
+        ["home", "--set", str(tmp_path / "my-wiki")],
+    )
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == "Could not set the wiki folder: disk is full\n"

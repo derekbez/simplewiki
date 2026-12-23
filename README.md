@@ -90,6 +90,7 @@ uv tool upgrade simplewiki
 ## Commands
 
 ```text
+wiki --home <folder> <command> ...     Use this wiki folder for one run.
 wiki add <title> [--content TEXT]      Create a new page.
 wiki view <page-id>                    Print a page's complete Markdown source.
 wiki list                              List all pages, with warnings for problem files.
@@ -97,7 +98,7 @@ wiki search <query>                    Find pages by title or body text.
 wiki edit <page-id>                    Edit a page's body in your text editor.
 wiki rename <page-id> <new title>      Change a page's title, slug and filename.
 wiki delete <page-id> [--yes]          Move a page to the trash folder.
-wiki home                              Show where the wiki folder is.
+wiki home [--set <folder>]             Show where the wiki folder is, or save a new one.
 wiki serve [--lan] [--port N] [--no-browser]
                                        Start the web interface.
 ```
@@ -198,9 +199,42 @@ in this repository:
 - macOS: `/Users/<your name>/SimpleWiki`
 - Linux: `/home/<your name>/SimpleWiki`
 
-To use another folder, set the `SIMPLEWIKI_HOME` environment variable to
-that folder's path. Run `wiki home` at any time to print the active wiki
-folder.
+To use another folder for one run, put `--home` before the command, for
+example:
+
+```text
+wiki --home D:\Wiki\my-wiki add "Flowers and Trees"
+wiki --home F:\project-wiki list
+```
+
+Every command in that run uses the folder you gave, and SimpleWiki creates
+it if it does not exist yet. The flag does not change the folder used by
+later runs.
+
+To use another folder for all future runs, save it with `wiki home --set`:
+
+```text
+wiki home --set D:\Wiki\my-wiki
+```
+
+SimpleWiki creates the folder if it does not exist yet, and saves the
+choice in a small file in your home folder. Run `wiki home` at any time to
+print the active wiki folder. To switch to a different folder, run
+`wiki home --set` again with the new folder.
+
+The order of precedence is: `--home` for one run, then the
+`SIMPLEWIKI_HOME` environment variable, then the folder saved with
+`wiki home --set`, then the default folder. If `SIMPLEWIKI_HOME` is set,
+`wiki home --set` still saves the folder but warns that the environment
+variable will keep being used until you unset it.
+
+To use another folder for all runs without saving a choice, set the
+`SIMPLEWIKI_HOME` environment variable to that folder's path.
+
+If `wiki serve` is already running, it keeps serving the old folder until
+you stop it and start it again. The browser interface does not change the
+wiki folder; use `wiki home --set` from the command line, then restart
+`wiki serve`.
 
 ### Restoring a deleted page from the trash
 

@@ -47,10 +47,14 @@ def create_cli(
     *,
     wiki_home: Path | None = None,
     prepare_wiki: Callable[[], None] | None = None,
+    set_home: Callable[[Path], None] | None = None,
+    service_for_home: Callable[[Path], WikiService] | None = None,
+    prepare_wiki_for_home: Callable[[Path], None] | None = None,
     find_editor: Callable[[], list[str] | None] | None = None,
     run_editor: Callable[[str, list[str]], str | None] | None = None,
     rescue_copy: Callable[[str], Path] | None = None,
     create_web_app: Callable[[], "Flask"] | None = None,
+    create_web_app_for_home: Callable[[Path], "Flask"] | None = None,
     run_web_server: ServerRunner = run_server,
     find_lan_address: Callable[[], str | None] = find_network_address,
 ) -> typer.Typer:
@@ -63,9 +67,41 @@ def create_cli(
     open_editor = run_editor if run_editor is not None else edit_text
     save_rescue = rescue_copy if rescue_copy is not None else save_rescue_copy
 
+    chosen_home: Path | None = None
+
+    def _prepare() -> None:
+        if chosen_home is not None:
+            if prepare_wiki_for_home is not None:
+                prepare_wiki_for_home(chosen_home)
+            return
+        if prepare_wiki is not None:
+            prepare_wiki()
+
+    def _active_service() -> WikiService:
+        if chosen_home is not None:
+            if service_for_home is None:
+                _fail("The --home option is not configured.")
+            return service_for_home(chosen_home)
+        return service
+
     @app.callback()
-    def cli() -> None:
+    def cli(
+        home: Annotated[
+            str | None,
+            typer.Option(
+                "--home",
+                help="Use this wiki folder for this run, instead of the "
+                "default folder or the SIMPLEWIKI_HOME folder.",
+            ),
+        ] = None,
+    ) -> None:
         """Keep personal notes in a local wiki."""
+        nonlocal chosen_home
+        chosen_home = None
+        if home is not None:
+            if not home.strip():
+                _fail("The --home folder must not be empty.")
+            chosen_home = Path(home).expanduser()
 
     @app.command()
     def add(
@@ -74,9 +110,8 @@ def create_cli(
     ) -> None:
         """Create a page."""
         try:
-            if prepare_wiki is not None:
-                prepare_wiki()
-            page_id = service.add_page(title, content)
+            _prepare()
+            page_id = _active_service().add_page(title, content)
         except (InvalidTitleError, DuplicatePageError) as error:
             _fail(str(error))
         except OSError as error:
@@ -89,10 +124,10 @@ def create_cli(
     ) -> None:
         """Print the complete source of a page."""
         try:
-            if prepare_wiki is not None:
-                prepare_wiki()
-            source = service.get_page_source(page_id)
-            loaded = service.get_page(page_id)
+            _prepare()
+            active = _active_service()
+            source = active.get_page_source(page_id)
+            loaded = active.get_page(page_id)
         except (InvalidPageIdError, PageNotFoundError) as error:
             _fail(str(error))
         except UnicodeDecodeError:
@@ -108,9 +143,8 @@ def create_cli(
     def list_pages() -> None:
         """List all pages, with warnings for problem files."""
         try:
-            if prepare_wiki is not None:
-                prepare_wiki()
-            listing = service.list_pages()
+            _prepare()
+            listing = _active_service().list_pages()
         except UnicodeDecodeError as error:
             _fail(f"Could not list pages: a file is not valid UTF-8 ({error}).")
         except OSError as error:
@@ -153,9 +187,8 @@ def create_cli(
     ) -> None:
         """Find pages by title or body text."""
         try:
-            if prepare_wiki is not None:
-                prepare_wiki()
-            matches = service.search_pages(query)
+            _prepare()
+            matches = _active_service().search_pages(query)
         except EmptySearchError as error:
             _fail(str(error))
         except UnicodeDecodeError as error:
@@ -170,11 +203,32 @@ def create_cli(
             typer.echo(f"{page.title}  ({page.page_id})")
 
     @app.command()
-    def home() -> None:
-        """Show where the wiki folder is."""
-        if wiki_home is None:
+    def home(
+        new_home: Annotated[
+            str | None,
+            typer.Option(
+                "--set",
+                help="Save this folder as the wiki folder for future runs.",
+            ),
+        ] = None,
+    ) -> None:
+        """Show where the wiki folder is, or save a new wiki folder."""
+        if new_home is not None:
+            if not new_home.strip():
+                _fail("The --set folder must not be empty.")
+            if set_home is None:
+                _fail("Setting the wiki folder is not configured.")
+            target = Path(os.path.abspath(Path(new_home).expanduser()))
+            try:
+                set_home(target)
+            except OSError as error:
+                _fail(f"Could not set the wiki folder: {error}")
+            typer.echo(f"Wiki folder set to {target}.")
+            return
+        effective_home = chosen_home if chosen_home is not None else wiki_home
+        if effective_home is None:
             _fail("The wiki folder location is not configured.")
-        typer.echo(os.path.abspath(wiki_home))
+        typer.echo(os.path.abspath(effective_home))
 
     @app.command()
     def edit(
@@ -182,9 +236,9 @@ def create_cli(
     ) -> None:
         """Edit a page's body in your text editor."""
         try:
-            if prepare_wiki is not None:
-                prepare_wiki()
-            loaded = service.get_page(page_id)
+            _prepare()
+            active = _active_service()
+            loaded = active.get_page(page_id)
         except (InvalidPageIdError, PageNotFoundError) as error:
             _fail(str(error))
         except UnicodeDecodeError:
@@ -207,7 +261,7 @@ def create_cli(
             _fail("The editor closed with an error, so the page was not changed.")
 
         try:
-            result = service.update_page(
+            result = active.update_page(
                 str(loaded.page.page_id), edited, loaded.page.meta.updated
             )
         except PageChangedError:
@@ -232,10 +286,10 @@ def create_cli(
     ) -> None:
         """Change a page's title, slug and filename."""
         try:
-            if prepare_wiki is not None:
-                prepare_wiki()
-            loaded = service.get_page(page_id)
-            new_id = service.rename_page(str(loaded.page.page_id), new_title)
+            _prepare()
+            active = _active_service()
+            loaded = active.get_page(page_id)
+            new_id = active.rename_page(str(loaded.page.page_id), new_title)
         except (
             InvalidPageIdError,
             InvalidTitleError,
@@ -263,9 +317,9 @@ def create_cli(
     ) -> None:
         """Move a page to the trash folder."""
         try:
-            if prepare_wiki is not None:
-                prepare_wiki()
-            loaded = service.get_page(page_id)
+            _prepare()
+            active = _active_service()
+            loaded = active.get_page(page_id)
         except (InvalidPageIdError, PageNotFoundError) as error:
             _fail(str(error))
         except UnicodeDecodeError:
@@ -285,7 +339,7 @@ def create_cli(
                 return
 
         try:
-            trash_path = service.delete_page(str(loaded.page.page_id))
+            trash_path = active.delete_page(str(loaded.page.page_id))
         except PageNotFoundError as error:
             _fail(str(error))
         except OSError as error:
@@ -313,11 +367,13 @@ def create_cli(
         ] = False,
     ) -> None:
         """Start the web interface."""
-        if create_web_app is None:
+        if chosen_home is not None:
+            if create_web_app_for_home is None:
+                _fail("The --home option is not configured.")
+        elif create_web_app is None:
             _fail("The web interface is not configured.")
         try:
-            if prepare_wiki is not None:
-                prepare_wiki()
+            _prepare()
         except OSError as error:
             _fail(f"Could not open the wiki folder: {error}")
 
@@ -337,7 +393,13 @@ def create_cli(
             typer.echo("\n".join(lines))
 
         try:
-            run_web_server(create_web_app(), host, port, not no_browser, announce)
+            if chosen_home is not None and create_web_app_for_home is not None:
+                web_app = create_web_app_for_home(chosen_home)
+            elif create_web_app is not None:
+                web_app = create_web_app()
+            else:
+                _fail("The web interface is not configured.")
+            run_web_server(web_app, host, port, not no_browser, announce)
         except PortInUseError:
             if port < 65535:
                 _fail(

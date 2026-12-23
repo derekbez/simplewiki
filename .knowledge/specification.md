@@ -62,8 +62,22 @@ The **wiki folder** (also called the *wiki home*) holds all of a user's pages.
   - Windows: `C:\Users\<your name>\SimpleWiki`
   - macOS: `/Users/<your name>/SimpleWiki`
   - Linux: `/home/<your name>/SimpleWiki`
-- To use a different folder, set the `SIMPLEWIKI_HOME` environment variable
-  to the full path of that folder.
+- To use a different folder for one run, put `--home` before the command,
+  for example `wiki --home D:\Wiki\my-wiki add "Flowers and Trees"`. Every
+  command in that run uses that folder, and SimpleWiki creates it if it
+  does not exist yet. `--home` takes precedence over `SIMPLEWIKI_HOME` and
+  the default, but it does not change the folder used by later runs.
+- To use a different folder for all future runs, run
+  `wiki home --set <folder>`. SimpleWiki creates the folder if it does not
+  exist yet and saves the choice in `~/.simplewiki/home` (a file in the
+  user's home folder, outside every wiki folder). Run `wiki home --set`
+  again to switch to a different folder. The order of precedence is:
+  `--home` for one run, then `SIMPLEWIKI_HOME`, then the saved folder,
+  then the default. A running `wiki serve` keeps serving the folder it
+  started with until it is restarted; the browser interface does not
+  change the wiki folder.
+- To use a different folder for all runs without saving a choice, set the
+  `SIMPLEWIKI_HOME` environment variable to the full path of that folder.
 - If the folder does not exist, SimpleWiki creates it the first time any
   command needs it, and prints this message to standard error:
 

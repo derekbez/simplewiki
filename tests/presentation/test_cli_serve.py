@@ -1,6 +1,8 @@
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
+from conftest import FakeClock, FakePageRepository
 from flask import Flask
 from typer.testing import CliRunner
 
@@ -139,6 +141,36 @@ def test_serve_stops_cleanly_on_ctrl_c(service: WikiService) -> None:
     exit_code, stdout, _ = serve(service, [], FakeServer(KeyboardInterrupt()))
     assert exit_code == 0
     assert stdout.endswith("Press Ctrl+C to stop the server.\nServer stopped.\n")
+
+
+def test_serve_with_home_option_uses_chosen_folder(
+    service: WikiService, tmp_path: Path
+) -> None:
+    chosen = tmp_path / "my-wiki"
+    chosen_service = WikiService(FakePageRepository(), FakeClock())
+    prepared: list[Path] = []
+    web_homes: list[Path] = []
+    server = FakeServer()
+
+    def create_for_home(home: Path) -> Flask:
+        web_homes.append(home)
+        return create_app(chosen_service, "test-secret")
+
+    cli = create_cli(
+        service,
+        prepare_wiki=lambda: pytest.fail("The default wiki should not be prepared."),
+        service_for_home=lambda home: chosen_service,
+        prepare_wiki_for_home=prepared.append,
+        create_web_app=lambda: pytest.fail("The default web app should not be used."),
+        create_web_app_for_home=create_for_home,
+        run_web_server=server,
+        find_lan_address=lambda: "192.168.1.50",
+    )
+    result = runner.invoke(cli, ["--home", str(chosen), "serve", "--no-browser"])
+    assert result.exit_code == 0
+    assert prepared == [chosen]
+    assert web_homes == [chosen]
+    assert server.calls == [("127.0.0.1", 5000, False)]
 
 
 @pytest.mark.parametrize("port", ["0", "65536", "abc"])
