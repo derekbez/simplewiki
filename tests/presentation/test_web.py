@@ -622,6 +622,117 @@ def test_too_large_submission_returns_413(
     assert service.list_pages().pages == ()
 
 
+# Slice 4.3: wiki links in Reader Mode
+
+
+def test_page_renders_found_and_dead_wiki_links(
+    client: FlaskClient, service: WikiService
+) -> None:
+    service.add_page("Flowers")
+    service.add_page("Notes", "See [[Flowers]] and [[Missing Page]].")
+    html = text(client.get("/page/notes"))
+    assert '<a href="/page/flowers">Flowers</a>' in html
+    assert (
+        '<a class="dead-link" href="/new?title=Missing+Page">Missing Page</a>' in html
+    )
+
+
+def test_page_renders_ambiguous_wiki_link_choices(
+    client: FlaskClient, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    repository.add(WikiPage.new("Composting", "", clock.time, "nature"))
+    repository.add(WikiPage.new("composting", "", clock.time, "projects"))
+    repository.add(WikiPage.new("Notes", "See [[Composting]].", clock.time))
+    html = text(client.get("/page/notes"))
+    assert '<details class="ambiguous-link">' in html
+    assert '<a href="/page/nature/composting">Composting</a>' in html
+    assert '<a href="/page/projects/composting">composting</a>' in html
+
+
+def test_page_renders_self_wiki_link_as_plain_text(
+    client: FlaskClient, service: WikiService
+) -> None:
+    service.add_page("Flowers", "See [[Flowers|this page]].")
+    html = text(client.get("/page/flowers"))
+    assert "this page" in html
+    assert '<a href="/page/flowers">this page</a>' not in html
+
+
+def test_new_page_prefills_title_from_query_parameter(client: FlaskClient) -> None:
+    html = text(client.get("/new?title=Missing+Page"))
+    assert 'name="title"' in html
+    assert 'value="Missing Page"' in html
+
+
+def test_new_page_without_title_parameter_starts_blank(client: FlaskClient) -> None:
+    html = text(client.get("/new"))
+    assert 'name="title"' in html
+    assert 'value=""' in html
+
+
+# Slice 4.4: backlinks
+
+
+def test_page_shows_backlinks(client: FlaskClient, service: WikiService) -> None:
+    service.add_page("Flowers")
+    service.add_page("Garden", "See [[Flowers]].")
+    service.add_page("Notes", "See [[flowers]].")
+    html = text(client.get("/page/flowers"))
+    assert "<h2>Backlinks</h2>" in html
+    assert '<a href="/page/garden">Garden</a>' in html
+    assert '<a href="/page/notes">Notes</a>' in html
+
+
+def test_page_shows_no_backlinks_message(
+    client: FlaskClient, service: WikiService
+) -> None:
+    service.add_page("Flowers", "See [[Flowers]].")
+    html = text(client.get("/page/flowers"))
+    assert "<h2>Backlinks</h2>" in html
+    assert "No pages link to this page." in html
+
+
+# Slice 4.5: dead link report
+
+
+def test_dead_links_page_lists_dead_and_ambiguous(
+    client: FlaskClient, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    repository.add(WikiPage.new("Composting", "", clock.time, "nature"))
+    repository.add(WikiPage.new("composting", "", clock.time, "projects"))
+    repository.add(
+        WikiPage.new(
+            "Notes", "See [[Composting]], [[Missing]] and [[Notes]].", clock.time
+        )
+    )
+    response = client.get("/links/dead")
+    assert response.status_code == 200
+    html = text(response)
+    assert "<h2>" in html and "Notes" in html
+    assert "[[Composting]]" in html
+    assert "(ambiguous)" in html
+    assert '<a href="/page/nature/composting">nature/composting</a>' in html
+    assert "[[Missing]]" in html
+    assert "(dead)" in html
+    assert 'href="/new?title=Missing"' in html
+    assert "[[Notes]]" not in html
+
+
+def test_dead_links_page_empty_wiki(client: FlaskClient) -> None:
+    html = text(client.get("/links/dead"))
+    assert "There are no dead or ambiguous links." in html
+
+
+def test_dead_links_linked_from_header_and_home(
+    client: FlaskClient, service: WikiService
+) -> None:
+    service.add_page("Notes")
+    assert 'href="/links/dead"' in text(client.get("/"))
+    assert 'href="/links/dead"' in text(client.get("/page/notes"))
+    assert "Dead links" in text(client.get("/page/notes"))
+    assert "Dead and ambiguous links" in text(client.get("/"))
+
+
 def test_unexpected_error_shows_friendly_500_and_logs_details(
     client: FlaskClient,
     service: WikiService,

@@ -165,6 +165,20 @@ a {
   background: #f3f5f7;
 }
 
+.page-body .dead-link {
+  color: #9a3412;
+  text-decoration: underline dashed;
+}
+
+.page-body .ambiguous-link summary {
+  cursor: pointer;
+}
+
+.page-body .ambiguous-link ul {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.2rem;
+}
+
 code {
   font-family: ui-monospace, Consolas, "Liberation Mono", monospace;
 }

@@ -2,7 +2,7 @@ import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Never
+from typing import TYPE_CHECKING, Annotated, Any, Never
 
 import typer
 
@@ -201,6 +201,59 @@ def create_cli(
             return
         for page in matches:
             typer.echo(f"{page.title}  ({page.page_id})")
+
+    @app.command()
+    def links(
+        page_id: Annotated[
+            str | None, typer.Argument(help="The ID of the page.")
+        ] = None,
+        dead: Annotated[
+            bool,
+            typer.Option(
+                "--dead",
+                help="List every dead or ambiguous link in the wiki.",
+            ),
+        ] = False,
+    ) -> None:
+        """Show a page's outgoing links and backlinks, or every dead link."""
+        if dead and page_id is not None:
+            _fail("Use either a page ID or --dead, not both.")
+        if not dead and page_id is None:
+            _fail("Give a page ID, or use --dead to list dead links.")
+        try:
+            _prepare()
+            active = _active_service()
+            if dead:
+                entries = active.find_dead_links()
+                if not entries:
+                    typer.echo("No dead or ambiguous links.")
+                    return
+                typer.echo("Dead and ambiguous links:")
+                for entry in entries:
+                    typer.echo(f"  {entry.source.title} ({entry.source.page_id}):")
+                    for result in entry.links:
+                        typer.echo(f"    {_describe_link(result)}")
+                return
+            loaded = active.get_page(page_id or "")
+            outgoing = active.resolve_links(str(loaded.page.page_id))
+            backlinks = active.get_backlinks(str(loaded.page.page_id))
+        except (InvalidPageIdError, PageNotFoundError) as error:
+            _fail(str(error))
+        except UnicodeDecodeError:
+            _fail(f'Could not read page "{page_id}": the file is not valid UTF-8.')
+        except OSError as error:
+            _fail(f"Could not show links: {error}")
+
+        typer.echo(f'Links from "{loaded.page.meta.title}" ({loaded.page.page_id}):')
+        if not outgoing:
+            typer.echo("  No outgoing links.")
+        for result in outgoing:
+            typer.echo(f"  {_describe_link(result)}")
+        typer.echo(f'Backlinks to "{loaded.page.meta.title}" ({loaded.page.page_id}):')
+        if not backlinks:
+            typer.echo("  No backlinks.")
+        for page in backlinks:
+            typer.echo(f"  {page.title}  ({page.page_id})")
 
     @app.command()
     def home(
@@ -421,6 +474,23 @@ def create_cli(
         typer.echo("Server stopped.")
 
     return app
+
+
+def _describe_link(result: Any) -> str:
+    """Show one resolved link, for example ``[[Flowers]] -> (self)``."""
+    text = f"[[{result.target}"
+    if result.label:
+        text += f"|{result.label}"
+    text += "]]"
+    status = result.status.value
+    if status == "self":
+        return f"{text} -> (self)"
+    if status == "found" and result.page_id is not None:
+        return f"{text} -> found ({result.page_id})"
+    if status == "ambiguous":
+        choices = ", ".join(str(page_id) for page_id in result.page_ids)
+        return f"{text} -> ambiguous ({choices})"
+    return f"{text} -> dead"
 
 
 def _fail(message: str) -> Never:

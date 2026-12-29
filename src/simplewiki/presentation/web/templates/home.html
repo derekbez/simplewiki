@@ -2,6 +2,7 @@
 {% block title %}Home{% endblock %}
 {% block content %}
   <h1>Pages</h1>
+  <p><a href="{{ url_for('wiki.dead_links') }}">Dead and ambiguous links</a></p>
   {% if listing.pages %}
     <ul class="page-list">
     {% for page in listing.pages %}

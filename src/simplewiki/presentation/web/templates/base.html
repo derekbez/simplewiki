@@ -11,6 +11,7 @@
     <a class="site-name" href="{{ url_for('wiki.home') }}">SimpleWiki</a>
     <a href="{{ url_for('wiki.new_page') }}">+ Add page</a>
     {% if nav_pages is not none %}<a class="pages-link" href="#pages">Pages</a>{% endif %}
+    <a href="{{ url_for('wiki.dead_links') }}">Dead links</a>
     <form class="search-form" action="{{ url_for('wiki.search') }}" method="get" role="search">
       <label class="visually-hidden" for="search-box">Search pages</label>
       <input id="search-box" type="search" name="q" value="{{ search_query | default('') }}">

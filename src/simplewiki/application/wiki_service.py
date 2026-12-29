@@ -2,12 +2,15 @@ from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 
+from simplewiki.domain.exceptions import PageNotFoundError
+from simplewiki.domain.links import LinkStatus, LinkTarget
 from simplewiki.domain.page import WikiPage
 from simplewiki.domain.page_id import PageId
 from simplewiki.domain.tags import normalise_tags
 
-from .dtos import LoadedPage, PageListing, PageSummary, SaveResult
+from .dtos import DeadLinkEntry, LoadedPage, PageListing, PageSummary, SaveResult
 from .errors import EmptySearchError, PageChangedError
+from .links import resolve_body_links
 from .ports import Clock, PageRepository
 
 
@@ -89,6 +92,66 @@ class WikiService:
 
     def delete_page(self, page_id: str) -> Path:
         return self._repository.move_to_trash(PageId.parse(page_id), self._clock.now())
+
+    def resolve_links(self, page_id: str) -> tuple[LinkTarget, ...]:
+        """Resolve every wiki link in a page against all current titles."""
+        parsed_id = PageId.parse(page_id)
+        loaded = self._repository.get(parsed_id)
+        candidates = tuple(
+            (summary.page_id, summary.title) for summary in self.list_pages().pages
+        )
+        return resolve_body_links(loaded.page.body, parsed_id, candidates)
+
+    def get_backlinks(self, page_id: str) -> tuple[PageSummary, ...]:
+        """Return every page with a found link to ``page_id``, in page order.
+
+        Self-links are not backlinks: they resolve as ``self``, not
+        ``found``. A page appears once, however many links it has.
+        """
+        target = PageId.parse(page_id)
+        listing = self.list_pages()
+        candidates = tuple(
+            (summary.page_id, summary.title) for summary in listing.pages
+        )
+        backlinks: list[PageSummary] = []
+        for summary in listing.pages:
+            try:
+                loaded = self._repository.get(summary.page_id)
+            except PageNotFoundError:
+                continue
+            resolved = resolve_body_links(loaded.page.body, summary.page_id, candidates)
+            if any(
+                result.status is LinkStatus.FOUND and result.page_id == target
+                for result in resolved
+            ):
+                backlinks.append(summary)
+        return _sort_summaries(tuple(backlinks))
+
+    def find_dead_links(self) -> tuple[DeadLinkEntry, ...]:
+        """Return every page with dead or ambiguous links, in page order.
+
+        Self-links and found links are left out. Each entry keeps its
+        links in the order they appear in the page body.
+        """
+        listing = self.list_pages()
+        candidates = tuple(
+            (summary.page_id, summary.title) for summary in listing.pages
+        )
+        entries: list[DeadLinkEntry] = []
+        for summary in listing.pages:
+            try:
+                loaded = self._repository.get(summary.page_id)
+            except PageNotFoundError:
+                continue
+            resolved = resolve_body_links(loaded.page.body, summary.page_id, candidates)
+            broken = tuple(
+                result
+                for result in resolved
+                if result.status in (LinkStatus.DEAD, LinkStatus.AMBIGUOUS)
+            )
+            if broken:
+                entries.append(DeadLinkEntry(summary, broken))
+        return tuple(entries)
 
 
 def _sort_summaries(pages: tuple[PageSummary, ...]) -> tuple[PageSummary, ...]:

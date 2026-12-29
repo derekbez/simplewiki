@@ -68,12 +68,23 @@ def read_page(page_id: str) -> ResponseReturnValue:
     standard_id = str(loaded.page.page_id)
     if page_id != standard_id:
         return redirect(url_for(".read_page", page_id=standard_id))
+    candidates = tuple(
+        (summary.page_id, summary.title) for summary in _service().list_pages().pages
+    )
     return _render(
         "page.html",
         loaded=loaded,
-        body_html=render_markdown(loaded.page.body),
+        body_html=render_markdown(
+            loaded.page.body, source_page_id=loaded.page.page_id, pages=candidates
+        ),
+        backlinks=_service().get_backlinks(standard_id),
         current_page_id=standard_id,
     )
+
+
+@blueprint.get("/links/dead")
+def dead_links() -> ResponseReturnValue:
+    return _render("links_dead.html", entries=_service().find_dead_links())
 
 
 @blueprint.get("/search")
@@ -92,7 +103,9 @@ def search() -> ResponseReturnValue:
 @blueprint.route("/new", methods=["GET", "POST"])
 def new_page() -> ResponseReturnValue:
     if request.method == "GET":
-        return _render("new.html", form=AddPageForm())
+        return _render(
+            "new.html", form=AddPageForm(data={"title": request.args.get("title", "")})
+        )
 
     form = AddPageForm(request.form)
     if not form.validate():

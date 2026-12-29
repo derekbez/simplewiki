@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from enum import Enum
 
+from simplewiki.domain.links import LinkTarget
 from simplewiki.domain.page import WikiPage
 from simplewiki.domain.page_id import PageId
 
@@ -61,6 +62,14 @@ class PageListing:
 class LoadedPage:
     page: WikiPage
     problems: tuple[PageProblem, ...] = ()
+
+
+@dataclass(frozen=True)
+class DeadLinkEntry:
+    """One page with dead or ambiguous links, in body order."""
+
+    source: PageSummary
+    links: tuple[LinkTarget, ...]
 
 
 class SaveResult(Enum):

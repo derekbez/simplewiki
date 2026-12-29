@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Dead and ambiguous links{% endblock %}
+{% block content %}
+  <h1>Dead and ambiguous links</h1>
+  {% if entries %}
+    {% for entry in entries %}
+      <h2><a href="{{ url_for('wiki.read_page', page_id=entry.source.page_id | string) }}">{{ entry.source.title }}</a>
+        <span class="page-id">({{ entry.source.page_id }})</span></h2>
+      <ul>
+      {% for link in entry.links %}
+        <li>
+          <code>[[{{ link.target }}{% if link.label %}|{{ link.label }}{% endif %}]]</code>
+          {% if link.status == "dead" %}
+            (dead) <a href="{{ url_for('wiki.new_page', title=link.target) }}">Create this page</a>
+          {% elif link.status == "ambiguous" %}
+            (ambiguous)
+            <ul>
+            {% for page_id in link.page_ids %}
+              <li><a href="{{ url_for('wiki.read_page', page_id=page_id | string) }}">{{ page_id }}</a></li>
+            {% endfor %}
+            </ul>
+          {% endif %}
+        </li>
+      {% endfor %}
+      </ul>
+    {% endfor %}
+  {% else %}
+    <p>There are no dead or ambiguous links.</p>
+  {% endif %}
+{% endblock %}

@@ -463,6 +463,101 @@ def test_home_set_rejects_blank_folder(service: WikiService) -> None:
     assert result.stderr == "The --set folder must not be empty.\n"
 
 
+def test_links_shows_outgoing_links_and_backlinks(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    repository.add(WikiPage.new("Composting", "", clock.time, "nature"))
+    repository.add(WikiPage.new("composting", "", clock.time, "projects"))
+    repository.add(
+        WikiPage.new(
+            "Flowers",
+            "See [[nature/composting]], [[Flowers]], [[Missing]] and [[Composting]].",
+            clock.time,
+        )
+    )
+    repository.add(WikiPage.new("Garden", "See [[Flowers]].", clock.time))
+
+    result = runner.invoke(create_cli(service), ["links", "flowers"])
+    assert result.exit_code == 0
+    assert result.stdout == (
+        'Links from "Flowers" (flowers):\n'
+        "  [[nature/composting]] -> found (nature/composting)\n"
+        "  [[Flowers]] -> (self)\n"
+        "  [[Missing]] -> dead\n"
+        "  [[Composting]] -> ambiguous (nature/composting, projects/composting)\n"
+        'Backlinks to "Flowers" (flowers):\n'
+        "  Garden  (garden)\n"
+    )
+    assert result.stderr == ""
+
+
+def test_links_shows_no_links_message(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    repository.add(WikiPage.new("Flowers", "No links.", clock.time))
+
+    result = runner.invoke(create_cli(service), ["links", "flowers"])
+    assert result.exit_code == 0
+    assert result.stdout == (
+        'Links from "Flowers" (flowers):\n'
+        "  No outgoing links.\n"
+        'Backlinks to "Flowers" (flowers):\n'
+        "  No backlinks.\n"
+    )
+
+
+def test_links_dead_lists_dead_and_ambiguous_and_exits_zero(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    repository.add(WikiPage.new("Composting", "", clock.time, "nature"))
+    repository.add(WikiPage.new("composting", "", clock.time, "projects"))
+    repository.add(
+        WikiPage.new(
+            "Notes", "See [[Composting]], [[Missing]] and [[Notes]].", clock.time
+        )
+    )
+
+    result = runner.invoke(create_cli(service), ["links", "--dead"])
+    assert result.exit_code == 0
+    assert result.stdout == (
+        "Dead and ambiguous links:\n"
+        "  Notes (notes):\n"
+        "    [[Composting]] -> ambiguous (nature/composting, projects/composting)\n"
+        "    [[Missing]] -> dead\n"
+    )
+    assert result.stderr == ""
+
+
+def test_links_dead_with_no_broken_links(
+    service: WikiService, repository: FakePageRepository, clock: FakeClock
+) -> None:
+    repository.add(WikiPage.new("Flowers", "", clock.time))
+    repository.add(WikiPage.new("Notes", "See [[Flowers]].", clock.time))
+
+    result = runner.invoke(create_cli(service), ["links", "--dead"])
+    assert result.exit_code == 0
+    assert result.stdout == "No dead or ambiguous links.\n"
+
+
+def test_links_requires_page_id_or_dead(service: WikiService) -> None:
+    result = runner.invoke(create_cli(service), ["links"])
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == "Give a page ID, or use --dead to list dead links.\n"
+
+
+def test_links_rejects_page_id_with_dead(service: WikiService) -> None:
+    result = runner.invoke(create_cli(service), ["links", "flowers", "--dead"])
+    assert result.exit_code == 1
+    assert result.stderr == "Use either a page ID or --dead, not both.\n"
+
+
+def test_links_unknown_page(service: WikiService) -> None:
+    result = runner.invoke(create_cli(service), ["links", "missing"])
+    assert result.exit_code == 1
+    assert result.stderr == 'No page with the ID "missing" was found.\n'
+
+
 def test_home_set_reports_save_error(service: WikiService, tmp_path: Path) -> None:
     def failing_set_home(_path: Path) -> None:
         raise OSError("disk is full")

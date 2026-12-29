@@ -16,6 +16,20 @@
   {# The renderer escapes raw HTML in the page, so this output is safe. #}
   <article class="page-body">{{ body_html | safe }}</article>
 
+  <section class="backlinks">
+    <h2>Backlinks</h2>
+    {% if backlinks %}
+      <ul>
+      {% for page in backlinks %}
+        <li><a href="{{ url_for('wiki.read_page', page_id=page.page_id | string) }}">{{ page.title }}</a>
+        {% if page.problems %}<span class="needs-fixing">(needs fixing)</span>{% endif %}</li>
+      {% endfor %}
+      </ul>
+    {% else %}
+      <p class="hint">No pages link to this page.</p>
+    {% endif %}
+  </section>
+
   <dl class="page-details">
     <dt>Tags</dt><dd>{{ meta.tags | join(", ") if meta.tags else "None" }}</dd>
     <dt>Summary</dt><dd>{{ meta.summary or "None" }}</dd>
