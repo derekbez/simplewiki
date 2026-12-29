@@ -154,20 +154,30 @@ keeps the user's text and explains what happened.
 
 1. While editing "Garden Ideas", the user types `[[Composting]]`.
 2. In Reader Mode, this becomes a link to the "Composting" page.
-3. If no page has that title, the link is shown as a dead link, and
-   `wiki links --dead` lists it.
+3. If no page has that title, the link is shown as a dead link pointing to
+   `/new?title=Composting`. If more than one page matches, it shows an inline
+   list of matching choices.
+4. Both dead and ambiguous links appear on `/links/dead` and in
+   `wiki links --dead`.
 
 ### 16. See what links here
 
 1. The user opens "Composting".
 2. A **Backlinks** list shows "Garden Ideas", because it links here.
+3. Below **Backlinks**, **Related pages** suggests other pages with shared
+   tags or meaningful words.
 
-### 17. Add a photo
+### 17. Add and remove a photo
 
-1. While editing a page, the user uploads `photo.png`.
-2. SimpleWiki stores it in `attachments/<page-id>/photo.png` and adds a link
-   to it in the page body.
-3. Reader Mode shows the photo.
+1. On the edit page, the user saves any text changes first, then uploads
+   `photo.png` using the separate upload form.
+2. SimpleWiki stores it in `attachments/<page-id>/photo.png` and shows the
+   Markdown snippet `![photo](attachment:photo.png)` to paste into the page
+   body.
+3. The user pastes the snippet into the page body and saves. Reader Mode shows
+   the photo.
+4. Later, the user can remove the file using the **Delete** button next to the
+   attachment on the edit page.
 
 ---
 

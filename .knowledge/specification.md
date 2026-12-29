@@ -347,7 +347,7 @@ slice is a piece of work small enough for one pull request, with one to three
 | 1 | Scaffold | [Phase1_Scaffold.md](./Phase1_Scaffold.md) | Detailed |
 | 2 | Command line | [Phase2_CLI.md](./Phase2_CLI.md) | Detailed |
 | 3 | Web interface | [Phase3_Web_UI.md](./Phase3_Web_UI.md) | Detailed |
-| 4 | Wiki links and attachments | [Phase4_Links_Attachments.md](./Phase4_Links_Attachments.md) | Draft |
+| 4 | Wiki links and attachments | [Phase4_Links_Attachments.md](./Phase4_Links_Attachments.md) | Decisions settled |
 | 5 | Sections | [Phase5_Sections.md](./Phase5_Sections.md) | Draft |
 | 6 | Local AI assistance | [Phase6_Local_AI.md](./Phase6_Local_AI.md) | Draft |
 | 7 | Alternative views | [Phase7_Views.md](./Phase7_Views.md) | Draft |
@@ -397,13 +397,23 @@ available to other devices on the local network, with a clear warning. See
   looks first in the current page's section, then in the whole wiki. If more
   than one page matches, the link is shown as ambiguous with a list of
   choices.
-- **Dead links.** Links to pages that do not exist are shown differently in
-  Reader Mode and listed by a `wiki links --dead` command.
-- **Backlinks.** Each page shows which other pages link to it.
-- **Attachments.** Upload images and PDFs from the web edit form. Files are
-  stored in `attachments/<page-id>/` and linked from the page body. Set an
-  upload size limit.
-- **Related pages.** Suggest pages that share tags or many words.
+- **Dead and ambiguous links.** Links to pages that do not exist are shown
+  differently in Reader Mode and link to `/new?title=<target>`. Dead and
+  ambiguous links are listed together on `/links/dead` (linked from the header
+  and home page) and by `wiki links --dead`, clearly labelled as dead or
+  ambiguous.
+- **Backlinks.** Each page shows which other pages link to it (self-links are
+  not counted). `wiki links <page-id>` prints outgoing links (with status) and
+  backlinks.
+- **Attachments.** Upload images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`),
+  `.pdf`, `.txt`, `.docx` and `.xlsx` files up to 10 MB from a separate upload
+  form on the web edit page (`.svg` and `.html` are refused). Files are stored
+  in `attachments/<page-id>/` (created lazily on first upload) and referenced
+  from the page body as `attachment:<name>` so links survive renames and moves.
+  Attachments can be deleted from the edit page. Deleting a page moves its
+  attachments into the same `trash/` folder next to the page file.
+- **Related pages.** Suggest up to 5 pages in Reader Mode that share tags or
+  meaningful words (minimum score 2).
 
 ### Phase 5 – Sections (outline)
 

@@ -133,6 +133,8 @@ works:
 
 - `PageRepository`: store, find, list, search, move and trash pages.
 - `Clock`: `now()` returns the current UTC time.
+- Phase 4 adds `AttachmentStore` (save, list, open, delete, move and
+  move_to_trash attachments).
 - Phase 6 adds `AiAssistant`.
 
 It also defines the *DTOs* (simple data shapes) that use cases return:
@@ -165,6 +167,9 @@ Infrastructure implements the ports using real technology:
   timestamps, field order, unknown fields and fallback values are handled.
 - `FilesystemPageRepository` implements `PageRepository`: atomic writes,
   duplicate checks, the trash folder, finding problem files.
+- `FilesystemAttachmentStore` (Phase 4) implements `AttachmentStore`:
+  filename cleaning, allow-listed extensions, size limit, no overwrites,
+  moving and trashing attachment folders.
 - `SystemClock` implements `Clock`.
 
 Rules for Infrastructure:

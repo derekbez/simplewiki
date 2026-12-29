@@ -51,7 +51,7 @@ Do **not** use the ready-made `mistune.html` object. In Mistune 3 it is
 created with `escape=False`, which means HTML typed into a page (for example
 a `<script>` tag) would run in the browser. Mistune's HTML renderer also
 blocks dangerous link types such as `javascript:` links; keep a test for
-this.
+this, including after Phase 4 adds inline wiki link and `attachment:` handling.
 
 **The Flask server must be safe by default:**
 
@@ -64,10 +64,10 @@ this.
   `secrets.token_hex(32)`. Flask-WTF uses it to sign CSRF tokens. A new key
   on each start means forms that were open before a restart must be
   reloaded; that is acceptable.
-- Set `MAX_CONTENT_LENGTH` to limit the size of form submissions and, from
-  Phase 4, uploads. Phase 3 sets both `MAX_CONTENT_LENGTH` and Flask's
-  `MAX_FORM_MEMORY_SIZE` to 1 MB, so a long page body is not rejected by
-  Flask's smaller default form limit.
+- Set `MAX_CONTENT_LENGTH` and `MAX_FORM_MEMORY_SIZE` to limit the size of form
+  submissions and, from Phase 4, uploads. Phase 3 sets both to 1 MB so a long
+  page body is not rejected by Flask's smaller default form limit. Phase 4
+  raises both to 10 MB to match the per-file attachment upload limit.
 
 **How the forms use Flask-WTF.** Flask-WTF has no type information, and a
 form class based on its `FlaskForm` would fail strict mypy. So the web layer
